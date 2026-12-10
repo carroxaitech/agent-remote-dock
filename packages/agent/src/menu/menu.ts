@@ -6,6 +6,7 @@ import { ensureIdentity, rotateIdentity, ensureLocal } from "../identity";
 import { homeDir, identityPath } from "../paths";
 import { APP_VERSION } from "../main-shared";
 import { ensureDaemon, deviceName } from "../daemon/daemon";
+import { ALL_AGENT_KINDS, createAdapter } from "../adapters/registry";
 import { openLocalDirect } from "../daemon/launcher";
 import { autostartOn, autostartOff, autostartStatus } from "../daemon/autostart";
 import { runDoctor } from "../doctor";
@@ -144,7 +145,7 @@ export async function runMenu(deps: MenuDeps = {}): Promise<number> {
     ? "本地模式（按 h/m 开启远程）"
     : health ? (health.hub === "connected" ? "已连接" : health.hub === "error" ? "错误" : "连接中") : "未知";
   let curAgent: AgentKind = cfg.defaultAgent ?? "claude";
-  const agentLabel = (a: AgentKind) => (a === "agy" ? "Antigravity (agy)" : "Claude Code (claude)");
+  const agentLabel = (a: AgentKind) => `${createAdapter(a).displayName} (${a})`;
   const printHeader = (link: string) => {
     io.print(`Carrox Dock ${APP_VERSION}  设备：${name}  当前内核：${agentLabel(curAgent)}`);
     io.print(`守护进程：${!remoteMode ? "未启动（纯本地模式）" : health ? `运行中（${health.pid ?? "?"}）` : "未运行"}  Hub：${hubText}`);
@@ -176,7 +177,7 @@ export async function runMenu(deps: MenuDeps = {}): Promise<number> {
         case "exit": return 0;
         case "noop": if (choice.raw.trim()) io.print("未知选项"); break;
         case "switchAgent": {
-          curAgent = curAgent === "agy" ? "claude" : "agy";
+          curAgent = ALL_AGENT_KINDS[(ALL_AGENT_KINDS.indexOf(curAgent) + 1) % ALL_AGENT_KINDS.length]!;
           const rawCfg = loadRawConfig(home);
           rawCfg.defaultAgent = curAgent;
           saveConfig(home, rawCfg);

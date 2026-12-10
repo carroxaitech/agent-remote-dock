@@ -1,7 +1,7 @@
 import { basename } from "node:path";
 import type { AgentKind, BrowserMsg, SessionState, SessionSummary } from "@carroxdock/shared";
 import { buildClaudeArgs, buildClaudeEnv, CLAUDE_NESTED_ENV } from "../adapters/claude";
-import { createAdapter, resolveDefaultAgent } from "../adapters/registry";
+import { createAdapter, parseAgentKind, resolveDefaultAgent } from "../adapters/registry";
 import { loadConfig, type DockConfig } from "../config";
 import { ensureDaemon } from "../daemon/daemon";
 import { ensureLocal } from "../identity";
@@ -45,7 +45,7 @@ export function parseSessionArgs(flags: Record<string, string | boolean>): Sessi
   const cwd = typeof flags.cwd === "string" ? flags.cwd : "";
   if (!hostId || !cwd) return null;
   const rawAgent = typeof flags.agent === "string" ? flags.agent.trim().toLowerCase() : "";
-  const agent: AgentKind | undefined = rawAgent === "agy" ? "agy" : rawAgent === "claude" ? "claude" : undefined;
+  const agent: AgentKind | undefined = parseAgentKind(rawAgent);
   const settingsPath = typeof flags.settings === "string" && flags.settings.trim() ? flags.settings.trim() : undefined;
   const model = typeof flags.model === "string" && flags.model.trim() ? flags.model.trim() : undefined;
   const envFile = typeof flags["env-file"] === "string" && flags["env-file"].trim() ? flags["env-file"].trim() : undefined;

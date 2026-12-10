@@ -544,7 +544,7 @@ export class ChannelBridge {
       else if (cmd === "/list") await this.sendList();
       else if (cmd === "/new") {
         const arg = text.slice(text.indexOf(cmd) + cmd.length).trim().toLowerCase();
-        const agent: AgentKind | undefined = arg === "agy" || arg === "antigravity" ? "agy" : arg === "claude" ? "claude" : undefined;
+        const agent: AgentKind | undefined = arg === "agy" || arg === "antigravity" ? "agy" : arg === "claude" ? "claude" : arg === "muse" ? "muse" : undefined;
         await this.sendNew(agent);
       }
       else if (cmd === "/files" || cmd === "/f") await this.sendFilesList();
@@ -717,14 +717,14 @@ export class ChannelBridge {
     if (this.sessions.size === 0) { await this.send({ text: "当前没有会话。发送 /new 新建一个。" }); return; }
     const cur = this.resolveCurrent();
     const rows = [...this.sessions.values()].map((s) => {
-      const tag = s.agent === "agy" ? "[AGY] " : "";
+      const tag = s.agent === "agy" ? "[AGY] " : s.agent === "muse" ? "[MUSE] " : "";
       return [this.btn(`${s.sessionId === cur ? "● " : ""}${tag}${this.displayTitle(s.sessionId)} · ${PHASE_TEXT[s.state.phase] ?? s.state.phase}${s.pendingDecisions ? ` · ${s.pendingDecisions} 个待选` : ""}`, { t: "session", sessionId: s.sessionId })];
     });
     await this.send({ text: "会话列表（● 为当前会话，点击切换）", buttons: rows });
   }
   private async sendNew(agent?: AgentKind): Promise<void> {
     if (this.workDirs.length === 0) { await this.send({ text: "电脑上还没有常用目录，请先在电脑的启动界面添加。" }); return; }
-    const label = agent === "agy" ? "（Antigravity）" : agent === "claude" ? "（Claude Code）" : "";
+    const label = agent === "agy" ? "（Antigravity）" : agent === "claude" ? "（Claude Code）" : agent === "muse" ? "（Muse）" : "";
     const rows = this.workDirs.map((d) => [this.btn(d.length > 50 ? `…${d.slice(-49)}` : d, { t: "open", cwd: d, ...(agent ? { agent } : {}) })]);
     await this.send({ text: `选择目录新建会话${label}：`, buttons: rows });
   }

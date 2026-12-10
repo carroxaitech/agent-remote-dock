@@ -205,8 +205,8 @@ export async function cmdHub(args: string[], flags: CliFlags, home = homeDir()):
       }
       if (defaultAgent !== undefined) {
         const a = defaultAgent.trim().toLowerCase();
-        if (a !== "claude" && a !== "agy") {
-          console.error("--default-agent 仅支持 claude 或 agy");
+        if (a !== "claude" && a !== "agy" && a !== "muse") {
+          console.error("--default-agent 仅支持 claude / agy / muse");
           return 2;
         }
         raw.defaultAgent = a;

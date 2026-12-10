@@ -144,10 +144,10 @@ async function cmdPair(flags: Record<string, string | boolean>): Promise<number>
 async function cmdOpen(flags: Record<string, string | boolean>): Promise<number> {
   const home = homeDir();
   const cwd = typeof flags.cwd === "string" ? flags.cwd : "";
-  if (!cwd) { console.error("Usage: cdock open --cwd <dir> [--agent claude|agy] [--continue] [--settings <path>] [--model <name>] [--env-file <path>] [--title <title>]"); return 2; }
+  if (!cwd) { console.error("Usage: cdock open --cwd <dir> [--agent claude|agy|muse] [--continue] [--settings <path>] [--model <name>] [--env-file <path>] [--title <title>]"); return 2; }
   const rawAgent = typeof flags.agent === "string" ? flags.agent.trim().toLowerCase() : "";
-  if (rawAgent && rawAgent !== "claude" && rawAgent !== "agy") {
-    console.error("--agent 仅支持 claude 或 agy");
+  if (rawAgent && rawAgent !== "claude" && rawAgent !== "agy" && rawAgent !== "muse") {
+    console.error("--agent 仅支持 claude / agy / muse");
     return 2;
   }
   const settingsPath = typeof flags.settings === "string" && flags.settings.trim() ? flags.settings.trim() : undefined;

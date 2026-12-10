@@ -14,6 +14,13 @@ export function createAdapter(kind: AgentKind = "claude"): AgentAdapter {
   return claudeAdapter;
 }
 
+/** 宽松解析外部输入的内核名（大小写/空白不敏感），非法值返回 undefined */
+export function parseAgentKind(raw: unknown): AgentKind | undefined {
+  if (typeof raw !== "string") return undefined;
+  const v = raw.trim().toLowerCase();
+  return (ALL_AGENT_KINDS as readonly string[]).includes(v) ? (v as AgentKind) : undefined;
+}
+
 export function resolveDefaultAgent(cfg: DockConfig, product: LoadedProduct | null = null): AgentKind {
   if (product?.product.agent) return product.product.agent;
   return cfg.defaultAgent ?? "claude";

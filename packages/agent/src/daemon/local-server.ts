@@ -1,4 +1,5 @@
 import type { AgentKind } from "@carroxdock/shared";
+import { parseAgentKind } from "../adapters/registry";
 import { ensureLocal, loadIdentity, saveLocal } from "../identity";
 import { log } from "../log";
 import { APP_VERSION } from "../main-shared";
@@ -92,7 +93,7 @@ export function createLocalServer(opts: {
           } | null;
           if (!body || typeof body.cwd !== "string") return json(400, { ok: false, code: "invalid" });
           if (!handlers.onOpen) return json(501, { ok: false, code: "not_implemented" });
-          const agent: AgentKind | undefined = body.agent === "agy" ? "agy" : body.agent === "claude" ? "claude" : undefined;
+          const agent: AgentKind | undefined = parseAgentKind(body.agent);
           const settingsPath = typeof body.settingsPath === "string" && body.settingsPath.trim() ? body.settingsPath.trim() : undefined;
           const model = typeof body.model === "string" && body.model.trim() ? body.model.trim() : undefined;
           const envFile = typeof body.envFile === "string" && body.envFile.trim() ? body.envFile.trim() : undefined;

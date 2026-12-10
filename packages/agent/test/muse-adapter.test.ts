@@ -320,6 +320,22 @@ describe("注册表与配置", () => {
     expect(agents.some((a) => a.kind === "muse" && a.label === "Muse")).toBe(true);
   });
 
+  test("parseAgentKind 与 parseSessionArgs 认 muse 且拒绝未知值", async () => {
+    const { parseAgentKind } = await import("../src/adapters/registry");
+    expect(parseAgentKind("muse")).toBe("muse");
+    expect(parseAgentKind(" Muse ")).toBe("muse");
+    expect(parseAgentKind("agy")).toBe("agy");
+    expect(parseAgentKind("codex")).toBeUndefined();
+    expect(parseAgentKind(42)).toBeUndefined();
+
+    const { parseSessionArgs } = await import("../src/session/host");
+    const base = { "host-id": "h1", cwd: "D:\\Project" };
+    expect(parseSessionArgs({ ...base, agent: "muse" })?.agent).toBe("muse");
+    expect(parseSessionArgs({ ...base, agent: "agy" })?.agent).toBe("agy");
+    expect(parseSessionArgs({ ...base, agent: "codex" })?.agent).toBeUndefined();
+    expect(parseSessionArgs({ ...base })?.agent).toBeUndefined();
+  });
+
   test("parseConfig 接受 defaultAgent=muse 与 muse 字段", () => {
     const cfg = parseConfig({ defaultAgent: "muse", musePath: "C:\\m\\muse.exe", museArgs: ["--foo"], museModel: "muse-ember-1.1" });
     expect(cfg.defaultAgent).toBe("muse");

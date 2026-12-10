@@ -1,8 +1,11 @@
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, statSync } from "node:fs";
+import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import type { AgentKind } from "@carroxdock/shared";
 import { AGY_INSTALL_HINT, resolveAgy } from "../adapters/agy/agy-path";
+import { buildMuseArgs, museWorkspaceHasHistory } from "../adapters/muse";
+import { MUSE_INSTALL_HINT, resolveMuse } from "../adapters/muse/muse-path";
 import { createAdapter, resolveDefaultAgent } from "../adapters/registry";
 import { CLAUDE_INSTALL_HINT, ClaudeNotFoundError, resolveClaude } from "../claude-path";
 import { getEnv } from "../env";
@@ -151,6 +154,20 @@ export function openLocalDirect(
       ...(cfg.agyModel?.trim() ? ["--model", cfg.agyModel.trim()] : []),
       ...(opts.continueLast ? ["--resume"] : []),
     ];
+  } else if (agent === "muse") {
+    try {
+      agentCmd = resolveMuse({ configMusePath: cfg.musePath, runVersion: () => undefined }).cmd;
+    } catch (e) {
+      return { ok: false, code: "muse_not_found", message: e instanceof Error ? e.message : MUSE_INSTALL_HINT };
+    }
+    const dataHome = process.env.XDG_DATA_HOME ?? join(homedir(), ".local", "share");
+    agentArgs = buildMuseArgs({
+      museCmd: [],
+      continueLast: opts.continueLast,
+      workspaceHasHistory: opts.continueLast ? museWorkspaceHasHistory(join(dataHome, "muse", "sessions"), opts.cwd) : false,
+      model: cfg.museModel,
+      museArgs: cfg.museArgs ?? [],
+    });
   } else {
     try {
       agentCmd = resolveClaude({ configClaudePath: cfg.claudePath, runVersion: () => undefined }).cmd;
@@ -199,7 +216,7 @@ export function openLocalDirect(
       const which = (name: string) => whichExe(name, "win32");
       const sh = shellExe(pickShell(cfg.launcher, which), which);
       const term = cfg.launcher === "auto" || cfg.launcher === "wt" ? findTerminal(which) : null;
-      const customTitle = cfg.windowTitle || (agent === "agy" ? `Antigravity · ${basename(opts.cwd).replace(/[;"]/g, "") || "session"}` : "");
+      const customTitle = cfg.windowTitle || (agent === "agy" ? `Antigravity · ${basename(opts.cwd).replace(/[;"]/g, "") || "session"}` : agent === "muse" ? `Muse · ${basename(opts.cwd).replace(/[;"]/g, "") || "session"}` : "");
       if (term) {
         const wtWindow = process.env.CARROXDOCK_WT_WINDOW || "0";
         const wtArgs = buildWtArgs({ cwd: opts.cwd, shell: sh, encoded, window: wtWindow, title: customTitle });
@@ -488,7 +505,7 @@ export class Launcher {
       selfCmd: this.opts.selfCmd ?? selfCommand(), env: this.opts.envVars ?? process.env,
     });
     const encoded = encodeCmdText(cmdText);
-    const titlePrefix = req.windowTitle || this.opts.config.windowTitle || (req.agent === "agy" ? `Antigravity · ${basename(cwd).replace(/[;"]/g, "") || "session"}` : "");
+    const titlePrefix = req.windowTitle || this.opts.config.windowTitle || (req.agent === "agy" ? `Antigravity · ${basename(cwd).replace(/[;"]/g, "") || "session"}` : req.agent === "muse" ? `Muse · ${basename(cwd).replace(/[;"]/g, "") || "session"}` : "");
     try {
       const term = mode === "wt" || mode === "auto" ? findTerminal(which, this.opts.appDir) : null;
       if (mode === "wt" || (mode === "auto" && term)) {
