@@ -14,7 +14,7 @@ function maxBytes(max: number) {
   };
 }
 
-export const AgentKindSchema = z.enum(["claude", "agy"]);
+export const AgentKindSchema = z.enum(["claude", "agy", "muse"]);
 export type AgentKind = z.infer<typeof AgentKindSchema>;
 
 export const AgentCapabilitiesSchema = z.object({

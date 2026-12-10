@@ -19,6 +19,7 @@ import { BlockStore } from "./block-store";
 import { ArtifactTracker } from "./artifacts";
 import { BlockEngine } from "./block-engine";
 import { DecisionManager } from "./decisions";
+import type { PromptRequest } from "./jsonl-reader";
 import { ScreenModel } from "./screen-model";
 import { TerminalView, TRUST_PROMPT_RE, detectStartupDialog } from "./terminal-view";
 
@@ -144,6 +145,10 @@ export async function startSessionHost(args: SessionArgs & { home?: string }): P
       if (changed.length) linkRef?.sendArtifacts(changed, false, artifacts.all());
     },
   });
+  // 终端提问（不走 Hook 的内核经 Reader 记录触发）：处理器在 decisions 创建后赋值（回调晚于初始化执行）
+  let promptHandler: ((p: PromptRequest) => void) | null = null;
+  let promptSettledHandler: ((promptId: string) => void) | null = null;
+  const localDecisionByPromptId = new Map<string, string>();
   const engine = new BlockEngine({
     cwd: args.cwd, store: blockStore, artifacts, doneMinSeconds: cfg.notify.doneMinSeconds,
     createTranscriptReader: (p) => adapter.createTranscriptReader(p),
@@ -151,6 +156,8 @@ export async function startSessionHost(args: SessionArgs & { home?: string }): P
     onBlocks: (blocks) => { linkRef?.sendOut("*", { type: "blocks", v: 1, sessionId: args.hostId, reset: false, blocks }); },
     onState: (st) => { linkRef?.sendOut("*", { type: "state", v: 1, sessionId: args.hostId, state: st }); sendSummaryThrottled(); },
     onPush: (kind) => { linkRef?.sendPush(kind); },
+    onUserInputPrompt: (p) => { promptHandler?.(p); },
+    onUserInputSettled: (pid) => { promptSettledHandler?.(pid); },
     getPhoneTexts: () => [...(inputHandler?.phoneTexts ?? [])],
   });
   let decisionRespondHandler: ((decisionId: string, answer: import("@carroxdock/shared").DecisionAnswer) => { ok: boolean; code?: string }) | null = null;
@@ -168,6 +175,56 @@ export async function startSessionHost(args: SessionArgs & { home?: string }): P
   decisionSyncProvider = (browser) => { linkRef?.sendOut(browser, { type: "decision.pending", v: 1, sessionId: args.hostId, decisions: decisions.pendingDecisions() }); };
   permissionHandler = (body, signal) => decisions.handlePermissionRequest(body, signal);
   permissionAbortHandler = (body) => decisions.notifyAbort(body);
+  // 终端提问开卡（Reader 记录触发，PTY 驱动）：与 Hook 路径的 openLocalDecision 同构
+  promptHandler = (p) => {
+    const driver = adapter.driveLocalDecision;
+    if (!driver) return;
+    const decision = {
+      kind: "question" as const,
+      toolName: "request_user_input",
+      title: p.questions.length > 1 ? `${adapter.displayName} 提问（${p.questions.length} 题）` : `${adapter.displayName} 提问`,
+      inputPreview: p.questions.map((q) => q.question).join("\n"),
+      questions: p.questions,
+      viaTerminal: true,
+    };
+    const decId = decisions.openLocal(decision, (answer) => {
+      if (answer.action !== "answer") return { ok: false, code: "invalid" };
+      const fullDecision = decisions.pendingDecisions().find((d) => d.decisionId === decId);
+      if (!fullDecision || !ptyRef) return { ok: false, code: "invalid" };
+      if (engine.state.phase === "waiting_decision") engine.setPhaseExternal("thinking");
+      void driver(fullDecision, answer, {
+        writePty: (data) => ptyRef?.write(data),
+        getScreenText: async () => {
+          try { await screenRef?.flush(); } catch { /* ignore */ }
+          return screenRef?.visibleText() ?? "";
+        },
+        getApplicationCursorKeys: () => screenRef?.applicationCursorKeys ?? false,
+      }).catch((err) => {
+        log("warn", "session", "driveLocalDecision failed", { error: String(err).slice(0, 120) });
+        engine.upsertExternal({
+          id: `n-q-fail-${Date.now()}`,
+          ts: Date.now(),
+          kind: "notice",
+          level: "warn",
+          text: "自动填写终端选项失败，请在电脑窗口或发送 /screen 手动操作",
+        });
+      });
+      return { ok: true };
+    });
+    localDecisionByPromptId.set(p.promptId, decId);
+    engine.setPhaseExternal("waiting_decision");
+  };
+  promptSettledHandler = (pid) => {
+    const decId = localDecisionByPromptId.get(pid);
+    if (!decId) return;
+    localDecisionByPromptId.delete(pid);
+    if (decisions.isLocalOpen(decId)) {
+      decisions.closeLocal(decId, "answered", "pc");
+    }
+    if (decisions.pendingCount === 0 && engine.state.phase === "waiting_decision") {
+      engine.setPhaseExternal("thinking");
+    }
+  };
   const defaultBrowserMsg = (from: string, msg: BrowserMsg): void => {
     if (msg.type === "block.full") {
       const full = blockStore.getFull(msg.blockId);
@@ -387,11 +444,15 @@ export async function startSessionHost(args: SessionArgs & { home?: string }): P
         if (norm.event === "PostToolUse" || norm.event === "PostToolUseFailure" || norm.event === "PermissionDenied") decisions.notifyToolEvent(norm.event, b);
         else if (norm.event === "UserPromptSubmit" || norm.event === "Stop" || norm.event === "SubagentStop") {
           decisions.notifySessionSignal(norm.event, b);
-          if (norm.event === "Stop" && localDecisionByToolId.size > 0) {
+          if (norm.event === "Stop" && (localDecisionByToolId.size > 0 || localDecisionByPromptId.size > 0)) {
             for (const decId of localDecisionByToolId.values()) {
               if (decisions.isLocalOpen(decId)) decisions.closeLocal(decId, "cancelled", "pc");
             }
             localDecisionByToolId.clear();
+            for (const decId of localDecisionByPromptId.values()) {
+              if (decisions.isLocalOpen(decId)) decisions.closeLocal(decId, "cancelled", "pc");
+            }
+            localDecisionByPromptId.clear();
           }
         }
         phase = engine.state.phase; since = engine.state.since;

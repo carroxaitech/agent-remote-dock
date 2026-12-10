@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { AgentMsg, ArtifactItem, BrowserMsg, SessionSummary } from "@carroxdock/shared";
+import type { AgentKind, AgentMsg, ArtifactItem, BrowserMsg, SessionSummary } from "@carroxdock/shared";
 import { log } from "../log";
 
 export type PushKind = "decision" | "done" | "error";
@@ -28,8 +28,8 @@ export interface RegistryOptions {
     name: string;
     workDirs: string[];
     allowAnyDir: boolean;
-    agents?: Array<{ kind: "claude" | "agy"; label: string }>;
-    defaultAgent?: "claude" | "agy";
+    agents?: Array<{ kind: AgentKind; label: string }>;
+    defaultAgent?: AgentKind;
   };
   notify?: { decision: boolean; done: boolean; error: boolean; doneMinSeconds?: number };
   sendToBrowser: (to: string, msg: AgentMsg) => void | Promise<void>;

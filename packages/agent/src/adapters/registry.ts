@@ -3,12 +3,14 @@ import type { DockConfig } from "../config";
 import type { LoadedProduct } from "../product";
 import { createAgyAdapter } from "./agy";
 import { claudeAdapter } from "./claude";
+import { createMuseAdapter } from "./muse";
 import type { AgentAdapter } from "./types";
 
-export const ALL_AGENT_KINDS: readonly AgentKind[] = ["claude", "agy"] as const;
+export const ALL_AGENT_KINDS: readonly AgentKind[] = ["claude", "agy", "muse"] as const;
 
 export function createAdapter(kind: AgentKind = "claude"): AgentAdapter {
   if (kind === "agy") return createAgyAdapter();
+  if (kind === "muse") return createMuseAdapter();
   return claudeAdapter;
 }
 

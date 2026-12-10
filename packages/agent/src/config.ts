@@ -22,7 +22,7 @@ export type Launcher = (typeof LAUNCHERS)[number];
 export interface DockConfig {
   hubUrl: string; deviceToken: string; deviceName: string;
   workDirs: string[]; allowAnyDir: boolean;
-  /** 默认启动的 Agent 内核（"claude" | "agy"） */
+  /** 默认启动的 Agent 内核（"claude" | "agy" | "muse"） */
   defaultAgent: AgentKind;
   claudePath: string;
   claudeArgs: string[];
@@ -30,6 +30,10 @@ export interface DockConfig {
   agyPath: string;
   agyArgs: string[];
   agyModel: string;
+  /** Muse CLI 可执行文件路径与附加参数、默认模型 */
+  musePath: string;
+  museArgs: string[];
+  museModel: string;
   env: Record<string, string>; launcher: Launcher;
   e2e: boolean;
   notify: { decision: boolean; done: boolean; error: boolean; doneMinSeconds: number };
@@ -59,6 +63,7 @@ export const DEFAULT_CONFIG: DockConfig = {
   hubUrl: "wss://CHANGE-ME.example.com/agent", deviceToken: "", deviceName: "",
   workDirs: [], allowAnyDir: false, defaultAgent: "claude",
   claudePath: "", claudeArgs: [], agyPath: "", agyArgs: [], agyModel: "",
+  musePath: "", museArgs: [], museModel: "",
   env: {},
   launcher: "auto", e2e: true,
   notify: { decision: true, done: true, error: true, doneMinSeconds: 30 },
@@ -80,6 +85,7 @@ const ConfigSchema = z.object({
   defaultAgent: AgentKindSchema.default("claude"),
   claudePath: z.string().default(""), claudeArgs: z.array(z.string()).default([]),
   agyPath: z.string().default(""), agyArgs: z.array(z.string()).default([]), agyModel: z.string().default(""),
+  musePath: z.string().default(""), museArgs: z.array(z.string()).default([]), museModel: z.string().default(""),
   env: z.record(z.string(), z.string()).default({}),
   launcher: z.enum(LAUNCHERS).default("auto"), e2e: z.boolean().default(true),
   notify: NotifySchema.default({ decision: true, done: true, error: true, doneMinSeconds: 30 }),

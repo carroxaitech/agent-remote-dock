@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { loadConfig, deriveWebBase, ConfigError, type DockConfig } from "./config";
 import { resolveAgy, AgyNotFoundError } from "./adapters/agy/agy-path";
+import { resolveMuse, MuseNotFoundError } from "./adapters/muse/muse-path";
 import { resolveDefaultAgent } from "./adapters/registry";
 import { resolveClaude, ClaudeNotFoundError } from "./claude-path";
 import { stateDir } from "./paths";
@@ -19,6 +20,7 @@ export interface DoctorResult { exitCode: number; checks: DoctorCheck[]; lines: 
 
 export interface DoctorDeps {
   resolveClaudeFn?: typeof resolveClaude;
+  resolveMuseFn?: typeof resolveMuse;
   probeDaemonFn?: (home: string) => Promise<boolean>;
   fetchFn?: typeof fetch;
   ptyCheckFn?: () => Promise<boolean>;
@@ -126,6 +128,15 @@ export async function runDoctor(home: string, deps: DoctorDeps = {}): Promise<Do
   } catch (e) {
     const msg = e instanceof AgyNotFoundError ? e.message : String(e).slice(0, 160);
     add("Antigravity (agy)", defaultAgent !== "agy", defaultAgent === "agy" ? msg : "未安装（可选，安装后可多内核切换）", defaultAgent !== "agy");
+  }
+
+  const resolveMuseFn = deps.resolveMuseFn ?? resolveMuse;
+  try {
+    const m = resolveMuseFn({ ...(cfg?.musePath ? { configMusePath: cfg.musePath } : {}) });
+    add("Muse", true, m.version ? `${m.resolvedPath}（${m.version}）` : m.resolvedPath);
+  } catch (e) {
+    const msg = e instanceof MuseNotFoundError ? e.message : String(e).slice(0, 160);
+    add("Muse", defaultAgent !== "muse", defaultAgent === "muse" ? msg : "未安装（可选，安装后可多内核切换）", defaultAgent !== "muse");
   }
 
   const ptyOk = deps.ptyCheckFn ? await deps.ptyCheckFn() : await ptySelfCheck();

@@ -15,6 +15,10 @@ export interface BlockEngineOptions {
   onBlocks?: (blocks: Block[]) => void;
   onState?: (state: SessionState) => void;
   onPush?: (kind: "decision" | "done" | "error") => void;
+  /** 终端提问（不走 Hook 的内核，如 muse 的 request_user_input）：Reader 读到 prompt 请求时回调宿主开卡 */
+  onUserInputPrompt?: (prompt: import("./jsonl-reader").PromptRequest) => void;
+  /** 提问已在电脑端答完（settled 记录到达）：回调宿主关闭对应卡片 */
+  onUserInputSettled?: (promptId: string) => void;
   getPhoneTexts?: () => Array<string | PhoneTextEntry>;
   /** 可选：自定义对话日志读取器（默认 Claude JsonlReader） */
   createTranscriptReader?: (path: string) => TranscriptReader;
@@ -135,6 +139,17 @@ export class BlockEngine {
     for (const c of res.commands) {
       const id = `c-${++this.commandCounter}`;
       this.upsert({ id, ts: Date.now(), kind: "command", name: c.name, ...(c.args ? { args: c.args } : {}), ...(c.output !== undefined ? { output: c.output } : {}) });
+    }
+    // 终端提问（不走 Hook 的内核）：转发宿主开卡/关卡
+    if (res.prompts) {
+      for (const p of res.prompts) {
+        try { this.opts.onUserInputPrompt?.(p); } catch { /* ignore */ }
+      }
+    }
+    if (res.promptSettled) {
+      for (const pid of res.promptSettled) {
+        try { this.opts.onUserInputSettled?.(pid); } catch { /* ignore */ }
+      }
     }
   }
   scheduleJsonlReads(): void {

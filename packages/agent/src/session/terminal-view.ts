@@ -16,10 +16,10 @@ export interface TerminalViewOptions {
 
 export type StartupEvent = "bypass_confirm" | "startup_prompt" | "trust_prompt";
 
-/** 信任目录对话框（实测文字见 tmp/probes/p-debug-trust/screen-startup.txt，P17-S3） */
-export const TRUST_PROMPT_RE = /trust this folder|one you trust|Accessing workspace/i;
+/** 信任目录对话框（实测文字见 tmp/probes/p-debug-trust/screen-startup.txt，P17-S3；muse 为 "Do you trust this workspace?"） */
+export const TRUST_PROMPT_RE = /trust this folder|one you trust|Accessing workspace|trust this workspace/i;
 /** 启动阶段的对话框特征：出现时不得把"屏幕有文字"当成启动完成 */
-export const STARTUP_DIALOG_RE = /Bypass Permissions|trust this folder|one you trust|Accessing workspace|Enter to confirm/i;
+export const STARTUP_DIALOG_RE = /Bypass Permissions|trust this folder|one you trust|Accessing workspace|trust this workspace|Enter to confirm/i;
 export function detectStartupDialog(text: string): boolean { return STARTUP_DIALOG_RE.test(text); }
 
 /** 终端面板管理：多浏览器视图、75ms 帧泵、窄屏模式、启动提示检测（P10-S1/S2） */
