@@ -53,6 +53,17 @@ test("InputHandler 斜杠命令回车前加长等待（命令面板过滤所需�
   expect(Date.now() - t2).toBeGreaterThanOrEqual(100);
 });
 
+test("InputHandler 斜杠默认延时 200ms（muse 实测阈值约 120ms、160ms 热会话有抖动失败、200ms 全过）", async () => {
+  const writes: string[] = [];
+  const h = new InputHandler({ write: (s) => writes.push(s) });
+  const t0 = Date.now();
+  await h.handleText("/model");
+  const elapsed = Date.now() - t0;
+  expect(elapsed).toBeGreaterThanOrEqual(180);
+  expect(elapsed).toBeLessThan(600);
+  expect(writes).toEqual(["/model", "\r"]);
+});
+
 test("InputHandler 第一版：text 写入+80ms 后回车并登记，keys 映射", async () => {
   const writes: string[] = [];
   const h = new InputHandler({ write: (s) => writes.push(s), submitDelayMs: 10 });
