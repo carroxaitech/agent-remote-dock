@@ -1,10 +1,9 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { loadConfig, deriveWebBase, ConfigError, type DockConfig } from "./config";
-import { resolveAgy, AgyNotFoundError } from "./adapters/agy/agy-path";
+import { loadConfig, deriveWebBase, ConfigError, DEFAULT_CONFIG, type DockConfig } from "./config";
 import { resolveMuse, MuseNotFoundError } from "./adapters/muse/muse-path";
-import { resolveDefaultAgent } from "./adapters/registry";
+import { ALL_AGENT_KINDS, createAdapter, resolveDefaultAgent } from "./adapters/registry";
 import { resolveClaude, ClaudeNotFoundError } from "./claude-path";
 import { stateDir } from "./paths";
 import { probeDaemon } from "./daemon/local-server";
@@ -113,30 +112,36 @@ export async function runDoctor(home: string, deps: DoctorDeps = {}): Promise<Do
   else add("Hub 配置", false, "Hub 未配置：请在 config.json 填写 hubUrl 与 deviceToken");
 
   const defaultAgent = cfg ? resolveDefaultAgent(cfg, lp) : "claude";
-  const resolveFn = deps.resolveClaudeFn ?? resolveClaude;
-  try {
-    const r = resolveFn({ ...(cfg?.claudePath ? { configClaudePath: cfg.claudePath } : {}) });
-    add("Claude Code", true, r.version ? `${r.cmd.join(" ")}（${r.version}）` : r.cmd.join(" "));
-  } catch (e) {
-    const msg = e instanceof ClaudeNotFoundError ? e.message : String(e).slice(0, 160);
-    add("Claude Code", defaultAgent !== "claude", defaultAgent === "claude" ? msg : `未安装（当前默认内核为 ${defaultAgent}）`, defaultAgent !== "claude");
-  }
-
-  try {
-    const a = resolveAgy({ ...(cfg?.agyPath ? { configAgyPath: cfg.agyPath } : {}) });
-    add("Antigravity (agy)", true, a.version ? `${a.resolvedPath}（${a.version}）` : a.resolvedPath);
-  } catch (e) {
-    const msg = e instanceof AgyNotFoundError ? e.message : String(e).slice(0, 160);
-    add("Antigravity (agy)", defaultAgent !== "agy", defaultAgent === "agy" ? msg : "未安装（可选，安装后可多内核切换）", defaultAgent !== "agy");
-  }
-
-  const resolveMuseFn = deps.resolveMuseFn ?? resolveMuse;
-  try {
-    const m = resolveMuseFn({ ...(cfg?.musePath ? { configMusePath: cfg.musePath } : {}) });
-    add("Muse", true, m.version ? `${m.resolvedPath}（${m.version}）` : m.resolvedPath);
-  } catch (e) {
-    const msg = e instanceof MuseNotFoundError ? e.message : String(e).slice(0, 160);
-    add("Muse", defaultAgent !== "muse", defaultAgent === "muse" ? msg : "未安装（可选，安装后可多内核切换）", defaultAgent !== "muse");
+  // 内核检测统一遍历适配器 inspectBinary（deps 注入仅保留测试替身兼容）
+  const cfgForAgent: DockConfig = cfg ?? DEFAULT_CONFIG;
+  for (const kind of ALL_AGENT_KINDS) {
+    const adapter = createAdapter(kind);
+    const label = kind === "agy" ? "Antigravity (agy)" : adapter.displayName;
+    const isDefault = defaultAgent === kind;
+    let insp: { ok: true; path: string; version?: string } | { ok: false; error: string };
+    if (kind === "claude" && deps.resolveClaudeFn) {
+      try {
+        const r = deps.resolveClaudeFn({ ...(cfg?.claudePath ? { configClaudePath: cfg.claudePath } : {}) });
+        insp = { ok: true, path: r.cmd.join(" "), ...(r.version ? { version: r.version } : {}) };
+      } catch (e) {
+        insp = { ok: false, error: e instanceof ClaudeNotFoundError ? e.message : String(e).slice(0, 160) };
+      }
+    } else if (kind === "muse" && deps.resolveMuseFn) {
+      try {
+        const m = deps.resolveMuseFn({ ...(cfg?.musePath ? { configMusePath: cfg.musePath } : {}) });
+        insp = { ok: true, path: m.resolvedPath, ...(m.version ? { version: m.version } : {}) };
+      } catch (e) {
+        insp = { ok: false, error: e instanceof MuseNotFoundError ? e.message : String(e).slice(0, 160) };
+      }
+    } else {
+      const r = adapter.inspectBinary(cfgForAgent);
+      insp = r.ok ? { ok: true, path: r.path ?? "", ...(r.version ? { version: r.version } : {}) } : { ok: false, error: r.error ?? "未安装" };
+    }
+    if (insp.ok) {
+      add(label, true, insp.version ? `${insp.path}（${insp.version}）` : insp.path);
+    } else {
+      add(label, !isDefault, isDefault ? insp.error : "未安装（可选，安装后可多内核切换）", !isDefault);
+    }
   }
 
   const ptyOk = deps.ptyCheckFn ? await deps.ptyCheckFn() : await ptySelfCheck();

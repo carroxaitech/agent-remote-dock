@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { DockConfig } from "../../config";
 import { log } from "../../log";
 import { removeSessionRun } from "../../session/plugin";
-import type { AdapterPrepareContext, AgentAdapter, NormalizedHookResult, PreparedLaunch, TrustSelectionStep } from "../types";
+import type { AdapterPrepareContext, AgentAdapter, DirectLaunchContext, NormalizedHookResult, PreparedLaunch, TrustSelectionStep } from "../types";
 import { buildMuseSessionConfig } from "./muse-config";
 import { driveMuseQuestionDecision } from "./muse-decisions";
 import { formatMuseTool, extractMuseWrittenFile } from "./muse-tool-format";
@@ -139,6 +139,21 @@ export function createMuseAdapter(): AgentAdapter {
       } catch (e) {
         return { ok: false, error: e instanceof MuseNotFoundError ? e.message : String(e).slice(0, 120) };
       }
+    },
+
+    buildDirectLaunch(ctx: DirectLaunchContext) {
+      const cmd = resolveMuse({ configMusePath: ctx.cfg.musePath, runVersion: () => undefined }).cmd;
+      const dataHome = process.env.XDG_DATA_HOME ?? join(homedir(), ".local", "share");
+      return {
+        cmd,
+        args: buildMuseArgs({
+          museCmd: [],
+          continueLast: ctx.continueLast,
+          workspaceHasHistory: ctx.continueLast ? museWorkspaceHasHistory(join(dataHome, "muse", "sessions"), ctx.cwd) : false,
+          model: ctx.cfg.museModel,
+          museArgs: ctx.cfg.museArgs ?? [],
+        }),
+      };
     },
 
     prepareSession(ctx: AdapterPrepareContext): PreparedLaunch {

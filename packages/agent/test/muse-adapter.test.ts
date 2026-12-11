@@ -343,3 +343,78 @@ describe("注册表与配置", () => {
     expect(cfg.museModel).toBe("muse-ember-1.1");
   });
 });
+
+describe("协议读路径宽容（未知内核不整条拒收）", () => {
+  test("snapshot/summary 含未来内核值仍通过且原文保留；写路径仍严格", async () => {
+    const { parseAgentMsg, parseBrowserMsg } = await import("@carroxdock/shared");
+    const snap = parseAgentMsg({
+      type: "snapshot", v: 1,
+      device: { name: "pc", workDirs: [], allowAnyDir: false, agents: [{ kind: "codex", label: "Codex" }, { kind: "muse", label: "Muse" }], defaultAgent: "codex" },
+      sessions: [{
+        sessionId: "s1", title: "t", cwd: "D:\\x", origin: "pc", startedAt: 1,
+        agent: "codex", agentLabel: "Codex",
+        state: { phase: "idle", since: 1, activeTools: 0 }, pendingDecisions: 0, lastSeq: 0,
+      }],
+    });
+    expect(snap.ok).toBe(true);
+    if (snap.ok && snap.data.type === "snapshot") {
+      expect(snap.data.device.agents?.[0]?.kind as string).toBe("codex");
+      expect(snap.data.device.defaultAgent as string).toBe("codex");
+      expect(snap.data.sessions[0]?.agent as string).toBe("codex");
+    }
+    const openBad = parseBrowserMsg({ type: "session.open", v: 1, reqId: "r1", cwd: "D:\\x", continueLast: false, agent: "codex" });
+    expect(openBad.ok).toBe(false);
+    const openGood = parseBrowserMsg({ type: "session.open", v: 1, reqId: "r1", cwd: "D:\\x", continueLast: false, agent: "muse" });
+    expect(openGood.ok).toBe(true);
+  });
+});
+
+describe("适配器直启构建 buildDirectLaunch", () => {
+  test("muse 直启参数：恒带 --disable-sandbox，有历史时 resume", () => {
+    const root = mkTmp("muse-direct-");
+    const fakeExe = join(root, "muse.exe");
+    writeFileSync(fakeExe, "MZ", "utf8");
+    const cfg = { ...structuredClone(DEFAULT_CONFIG), musePath: fakeExe };
+    const adapter = createAdapter("muse");
+    const fresh = adapter.buildDirectLaunch!({ cfg, home: root, cwd: "D:\\no-such-ws", continueLast: false });
+    expect(fresh.cmd).toEqual([fakeExe]);
+    expect(fresh.args[0]).toBe("--disable-sandbox");
+    expect(fresh.args).not.toContain("resume");
+
+    // 有历史工作区：XDG_DATA_HOME 下放一条 metadata 匹配的会话
+    const dataHome = join(root, "xdata");
+    const sid = "01900000-0000-7000-8000-000000000002";
+    mkdirSync(join(dataHome, "muse", "sessions", "2026", "12", "10", sid), { recursive: true });
+    writeFileSync(join(dataHome, "muse", "sessions", "2026", "12", "10", sid, "session.jsonl"), fixtureSessionJsonl(), "utf8");
+    const prev = process.env.XDG_DATA_HOME;
+    process.env.XDG_DATA_HOME = dataHome;
+    try {
+      const resumed = adapter.buildDirectLaunch!({ cfg, home: root, cwd: "C:\\ws-probe", continueLast: true });
+      expect(resumed.args).toContain("resume");
+      expect(resumed.args).toContain("--last");
+    } finally {
+      if (prev === undefined) delete process.env.XDG_DATA_HOME; else process.env.XDG_DATA_HOME = prev;
+    }
+    expect(() => adapter.buildDirectLaunch!({ cfg: { ...cfg, musePath: join(root, "missing.exe") }, home: root, cwd: root, continueLast: false }))
+      .toThrow(/不存在/);
+  });
+
+  test("agy/claude 直启构建可用（假二进制路径）", () => {
+    const root = mkTmp("direct-others-");
+    const fakeExe = join(root, "fake.exe");
+    writeFileSync(fakeExe, "MZ", "utf8");
+    const agy = createAdapter("agy").buildDirectLaunch!({
+      cfg: { ...structuredClone(DEFAULT_CONFIG), agyPath: fakeExe }, home: root, cwd: root, continueLast: true,
+    });
+    expect(agy.cmd).toEqual([fakeExe]);
+    expect(agy.args).toContain("--dangerously-skip-permissions");
+    expect(agy.args).toContain("--resume");
+
+    const cl = createAdapter("claude").buildDirectLaunch!({
+      cfg: { ...structuredClone(DEFAULT_CONFIG), claudePath: fakeExe }, home: root, cwd: root, continueLast: true,
+    });
+    expect(cl.cmd).toEqual([fakeExe]);
+    expect(cl.args).toContain("--dangerously-skip-permissions");
+    expect(cl.args).toContain("--continue");
+  });
+});

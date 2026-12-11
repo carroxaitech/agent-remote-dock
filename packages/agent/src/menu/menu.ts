@@ -6,7 +6,8 @@ import { ensureIdentity, rotateIdentity, ensureLocal } from "../identity";
 import { homeDir, identityPath } from "../paths";
 import { APP_VERSION } from "../main-shared";
 import { ensureDaemon, deviceName } from "../daemon/daemon";
-import { ALL_AGENT_KINDS, createAdapter } from "../adapters/registry";
+import { ALL_AGENT_KINDS, createAdapter, listAvailableAgents } from "../adapters/registry";
+import { loadProduct, type LoadedProduct } from "../product";
 import { openLocalDirect } from "../daemon/launcher";
 import { autostartOn, autostartOff, autostartStatus } from "../daemon/autostart";
 import { runDoctor } from "../doctor";
@@ -177,7 +178,11 @@ export async function runMenu(deps: MenuDeps = {}): Promise<number> {
         case "exit": return 0;
         case "noop": if (choice.raw.trim()) io.print("未知选项"); break;
         case "switchAgent": {
-          curAgent = ALL_AGENT_KINDS[(ALL_AGENT_KINDS.indexOf(curAgent) + 1) % ALL_AGENT_KINDS.length]!;
+          let lp: LoadedProduct | null = null;
+          try { lp = loadProduct(home); } catch { lp = null; }
+          const avail = listAvailableAgents(cfg, lp).map((a) => a.kind);
+          const cycle = avail.length > 0 ? avail : [...ALL_AGENT_KINDS];
+          curAgent = cycle[(cycle.indexOf(curAgent) + 1) % cycle.length]!;
           const rawCfg = loadRawConfig(home);
           rawCfg.defaultAgent = curAgent;
           saveConfig(home, rawCfg);

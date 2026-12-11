@@ -41,6 +41,22 @@ export interface PreparedLaunch {
   cleanup: () => void;
 }
 
+/** 纯本地直启（无守护托管、在独立终端窗口直接运行）上下文 */
+export interface DirectLaunchContext {
+  cfg: DockConfig;
+  home: string;
+  cwd: string;
+  continueLast: boolean;
+}
+
+export interface DirectLaunch {
+  cmd: string[];
+  args: string[];
+  /** Claude profile 临时 settings 文件（窗口退出后由启动器删除） */
+  tempSettingsPath?: string;
+  clearProxyEnv?: boolean;
+}
+
 export interface NormalizedHookResult {
   event: string;
   body: Record<string, unknown>;
@@ -80,6 +96,9 @@ export interface AgentAdapter {
 
   /** 准备单次会话的启动参数、环境变量与钩子/MCP 挂载 */
   prepareSession(ctx: AdapterPrepareContext): PreparedLaunch;
+
+  /** 纯本地直启命令构建（二进制解析+参数组装）；失败抛错（错误对象可带 code 属性供启动器映射） */
+  buildDirectLaunch?(ctx: DirectLaunchContext): DirectLaunch;
 
   /** 创建对应原生对话日志的增量读取器 */
   createTranscriptReader(path: string): TranscriptReader;

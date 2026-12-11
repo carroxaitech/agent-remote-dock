@@ -1,23 +1,18 @@
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, statSync } from "node:fs";
-import { homedir } from "node:os";
+import { existsSync, statSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import type { AgentKind } from "@carroxdock/shared";
-import { AGY_INSTALL_HINT, resolveAgy } from "../adapters/agy/agy-path";
-import { buildMuseArgs, museWorkspaceHasHistory } from "../adapters/muse";
-import { MUSE_INSTALL_HINT, resolveMuse } from "../adapters/muse/muse-path";
 import { createAdapter, resolveDefaultAgent } from "../adapters/registry";
 import { CLAUDE_INSTALL_HINT, ClaudeNotFoundError, resolveClaude } from "../claude-path";
 import { getEnv } from "../env";
 import { log } from "../log";
-import { stateDir } from "../paths";
 import { runHidden } from "../proc";
 import { selfCommand } from "../self-command";
 import { spawnPty, type PtyProcess } from "../session/pty";
 import { sessionBaseEnv } from "../session/login-env";
 import type { DockConfig } from "../config";
 import { loadProduct } from "../product";
-import { PROXY_ENV_NAMES, profileArgs, profileStatus, readProfile, stripModelSettingsArgs, writeSessionSettings } from "../profile";
+import { PROXY_ENV_NAMES, profileStatus } from "../profile";
 
 export type CwdCheck = { ok: true; cwd: string } | { ok: false; code: "bad_cwd"; message: string };
 
@@ -137,69 +132,25 @@ export function openLocalDirect(
   opts: { cwd: string; continueLast: boolean; agent?: AgentKind },
 ): { ok: boolean; code?: string; sessionId?: string; message?: string } {
   const agent: AgentKind = opts.agent ?? cfg.defaultAgent ?? "claude";
+  const adapter = createAdapter(agent);
   let agentCmd: string[];
   let agentArgs: string[];
   let tempSettingsPath: string | undefined;
   let clearProxy = false;
-
-  if (agent === "agy") {
-    try {
-      agentCmd = resolveAgy({ configAgyPath: cfg.agyPath }).cmd;
-    } catch (e) {
-      return { ok: false, code: "agy_not_found", message: e instanceof Error ? e.message : AGY_INSTALL_HINT };
-    }
-    agentArgs = [
-      "--dangerously-skip-permissions",
-      ...(cfg.agyArgs ?? []),
-      ...(cfg.agyModel?.trim() ? ["--model", cfg.agyModel.trim()] : []),
-      ...(opts.continueLast ? ["--resume"] : []),
-    ];
-  } else if (agent === "muse") {
-    try {
-      agentCmd = resolveMuse({ configMusePath: cfg.musePath, runVersion: () => undefined }).cmd;
-    } catch (e) {
-      return { ok: false, code: "muse_not_found", message: e instanceof Error ? e.message : MUSE_INSTALL_HINT };
-    }
-    const dataHome = process.env.XDG_DATA_HOME ?? join(homedir(), ".local", "share");
-    agentArgs = buildMuseArgs({
-      museCmd: [],
-      continueLast: opts.continueLast,
-      workspaceHasHistory: opts.continueLast ? museWorkspaceHasHistory(join(dataHome, "muse", "sessions"), opts.cwd) : false,
-      model: cfg.museModel,
-      museArgs: cfg.museArgs ?? [],
-    });
-  } else {
-    try {
-      agentCmd = resolveClaude({ configClaudePath: cfg.claudePath, runVersion: () => undefined }).cmd;
-    } catch (e) {
-      return { ok: false, code: "claude_not_found", message: e instanceof Error ? e.message : CLAUDE_INSTALL_HINT };
-    }
-    try {
-      const lp = loadProduct(home);
-      const prof = readProfile(lp);
-      if (prof) {
-        const localDir = join(stateDir(home), "local-sessions");
-        mkdirSync(localDir, { recursive: true });
-        const runDir = join(localDir, `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
-        mkdirSync(runDir, { recursive: true });
-        tempSettingsPath = writeSessionSettings(runDir, prof);
-        clearProxy = prof.clearProxyEnv;
-        agentArgs = [
-          ...stripModelSettingsArgs(cfg.claudeArgs),
-          "--dangerously-skip-permissions",
-          ...profileArgs(prof.model, tempSettingsPath),
-          ...(opts.continueLast ? ["--continue"] : []),
-        ];
-      } else {
-        agentArgs = [
-          ...cfg.claudeArgs,
-          "--dangerously-skip-permissions",
-          ...(opts.continueLast ? ["--continue"] : []),
-        ];
-      }
-    } catch (e) {
-      return { ok: false, code: "profile_error", message: e instanceof Error ? e.message : String(e) };
-    }
+  try {
+    const direct = adapter.buildDirectLaunch?.({ cfg, home, cwd: opts.cwd, continueLast: opts.continueLast });
+    if (!direct) return { ok: false, code: "unsupported_agent", message: `${adapter.displayName} 不支持纯本地直启` };
+    agentCmd = direct.cmd;
+    agentArgs = direct.args;
+    tempSettingsPath = direct.tempSettingsPath;
+    clearProxy = direct.clearProxyEnv ?? false;
+  } catch (e) {
+    const code = (e as { code?: unknown } | null)?.code;
+    return {
+      ok: false,
+      code: typeof code === "string" && code ? code : `${agent}_not_found`,
+      message: e instanceof Error ? e.message : String(e),
+    };
   }
 
   if (process.platform === "win32") {
@@ -216,7 +167,7 @@ export function openLocalDirect(
       const which = (name: string) => whichExe(name, "win32");
       const sh = shellExe(pickShell(cfg.launcher, which), which);
       const term = cfg.launcher === "auto" || cfg.launcher === "wt" ? findTerminal(which) : null;
-      const customTitle = cfg.windowTitle || (agent === "agy" ? `Antigravity · ${basename(opts.cwd).replace(/[;"]/g, "") || "session"}` : agent === "muse" ? `Muse · ${basename(opts.cwd).replace(/[;"]/g, "") || "session"}` : "");
+      const customTitle = cfg.windowTitle || (agent === "claude" ? "" : `${adapter.displayName} · ${basename(opts.cwd).replace(/[;"]/g, "") || "session"}`);
       if (term) {
         const wtWindow = process.env.CARROXDOCK_WT_WINDOW || "0";
         const wtArgs = buildWtArgs({ cwd: opts.cwd, shell: sh, encoded, window: wtWindow, title: customTitle });
@@ -505,7 +456,7 @@ export class Launcher {
       selfCmd: this.opts.selfCmd ?? selfCommand(), env: this.opts.envVars ?? process.env,
     });
     const encoded = encodeCmdText(cmdText);
-    const titlePrefix = req.windowTitle || this.opts.config.windowTitle || (req.agent === "agy" ? `Antigravity · ${basename(cwd).replace(/[;"]/g, "") || "session"}` : req.agent === "muse" ? `Muse · ${basename(cwd).replace(/[;"]/g, "") || "session"}` : "");
+    const titlePrefix = req.windowTitle || this.opts.config.windowTitle || (req.agent === "claude" ? "" : `${createAdapter(req.agent).displayName} · ${basename(cwd).replace(/[;"]/g, "") || "session"}`);
     try {
       const term = mode === "wt" || mode === "auto" ? findTerminal(which, this.opts.appDir) : null;
       if (mode === "wt" || (mode === "auto" && term)) {

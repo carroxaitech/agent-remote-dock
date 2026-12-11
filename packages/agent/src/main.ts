@@ -1,3 +1,4 @@
+import { AgentKindSchema } from "@carroxdock/shared";
 import { loadConfig, writeAccessUrl, ConfigError } from "./config";
 import { ensureIdentity, rotateIdentity } from "./identity";
 import { homeDir } from "./paths";
@@ -146,7 +147,7 @@ async function cmdOpen(flags: Record<string, string | boolean>): Promise<number>
   const cwd = typeof flags.cwd === "string" ? flags.cwd : "";
   if (!cwd) { console.error("Usage: cdock open --cwd <dir> [--agent claude|agy|muse] [--continue] [--settings <path>] [--model <name>] [--env-file <path>] [--title <title>]"); return 2; }
   const rawAgent = typeof flags.agent === "string" ? flags.agent.trim().toLowerCase() : "";
-  if (rawAgent && rawAgent !== "claude" && rawAgent !== "agy" && rawAgent !== "muse") {
+  if (rawAgent && !AgentKindSchema.safeParse(rawAgent).success) {
     console.error("--agent 仅支持 claude / agy / muse");
     return 2;
   }

@@ -17,6 +17,13 @@ function maxBytes(max: number) {
 export const AgentKindSchema = z.enum(["claude", "agy", "muse"]);
 export type AgentKind = z.infer<typeof AgentKindSchema>;
 
+/**
+ * 读路径宽容模式（快照/摘要）：旧前端遇到新守护新增的内核值时不得整条拒收——
+ * 保留原始字符串（类型断言为 AgentKind 仅为兼容既有类型面），展示层按 label 原样呈现；
+ * 写路径（session.open 等）仍使用严格的 AgentKindSchema。
+ */
+export const AgentKindLooseSchema = z.string().min(1).max(32).transform((v) => v as AgentKind);
+
 export const AgentCapabilitiesSchema = z.object({
   structuredTimeline: z.boolean(),
   questionCard: z.enum(["hook", "pty", "none"]),
@@ -39,7 +46,7 @@ export const SessionSummarySchema = z.object({
   sessionId: id, title: z.string(), topic: z.string().max(256).optional(), cwd: z.string(), origin: z.enum(["pc", "phone"]),
   startedAt: z.number().finite(), claudeSessionId: z.string().max(256).optional(),
   model: z.string().max(256).optional(), permissionMode: z.string().max(256).optional(),
-  agent: AgentKindSchema.optional(),
+  agent: AgentKindLooseSchema.optional(),
   agentLabel: z.string().max(64).optional(),
   capabilities: AgentCapabilitiesSchema.optional(),
   state: SessionStateSchema, pendingDecisions: z.number().int().nonnegative(),
@@ -98,8 +105,8 @@ export const AgentMsgSchema = z.discriminatedUnion("type", [
       name: z.string(),
       workDirs: z.array(z.string()),
       allowAnyDir: z.boolean(),
-      agents: z.array(z.object({ kind: AgentKindSchema, label: z.string() })).optional(),
-      defaultAgent: AgentKindSchema.optional(),
+      agents: z.array(z.object({ kind: AgentKindLooseSchema, label: z.string() })).optional(),
+      defaultAgent: AgentKindLooseSchema.optional(),
     }),
     sessions: z.array(SessionSummarySchema),
   }),

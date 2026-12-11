@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import type { DockConfig } from "../../config";
-import type { AdapterPrepareContext, AgentAdapter, NormalizedHookResult, PreparedLaunch, TrustSelectionStep } from "../types";
+import type { AdapterPrepareContext, AgentAdapter, DirectLaunchContext, NormalizedHookResult, PreparedLaunch, TrustSelectionStep } from "../types";
 import { buildAgyQuestionDecision, driveAgyQuestionDecision } from "./agy-decisions";
 import { AGY_INSTALL_HINT, AgyNotFoundError, resolveAgy } from "./agy-path";
 import { ensureAgyPlugin } from "./agy-plugin";
@@ -74,6 +74,19 @@ export function createAgyAdapter(): AgentAdapter {
       } catch (e) {
         return { ok: false, error: e instanceof AgyNotFoundError ? e.message : String(e).slice(0, 120) };
       }
+    },
+
+    buildDirectLaunch(ctx: DirectLaunchContext) {
+      const cmd = resolveAgy({ configAgyPath: ctx.cfg.agyPath }).cmd;
+      return {
+        cmd,
+        args: [
+          "--dangerously-skip-permissions",
+          ...(ctx.cfg.agyArgs ?? []),
+          ...(ctx.cfg.agyModel?.trim() ? ["--model", ctx.cfg.agyModel.trim()] : []),
+          ...(ctx.continueLast ? ["--resume"] : []),
+        ],
+      };
     },
 
     prepareSession(ctx: AdapterPrepareContext): PreparedLaunch {

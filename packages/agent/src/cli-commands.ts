@@ -4,6 +4,7 @@
  * 方便在 SSH / ssh-mcp / 自动化脚本中无交互完成全量配置，且严格禁止在标准输出回显敏感凭据。
  */
 import { existsSync, mkdirSync } from "node:fs";
+import { AgentKindSchema } from "@carroxdock/shared";
 import type { SessionSummary } from "@carroxdock/shared";
 import {
   ConfigError,
@@ -205,12 +206,13 @@ export async function cmdHub(args: string[], flags: CliFlags, home = homeDir()):
       }
       if (defaultAgent !== undefined) {
         const a = defaultAgent.trim().toLowerCase();
-        if (a !== "claude" && a !== "agy" && a !== "muse") {
+        const parsedAgent = AgentKindSchema.safeParse(a);
+        if (!parsedAgent.success) {
           console.error("--default-agent 仅支持 claude / agy / muse");
           return 2;
         }
-        raw.defaultAgent = a;
-        changed.push(`defaultAgent=${a}`);
+        raw.defaultAgent = parsedAgent.data;
+        changed.push(`defaultAgent=${parsedAgent.data}`);
       }
       if (clearMirror || (mirror !== undefined && (mirror.trim() === "" || mirror.trim().toLowerCase() === "clear"))) {
         raw.updateMirror = "";

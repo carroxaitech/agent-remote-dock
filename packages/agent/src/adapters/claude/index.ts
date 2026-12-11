@@ -1,13 +1,15 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { CLAUDE_INSTALL_HINT, ClaudeNotFoundError, resolveClaude } from "../../claude-path";
 import type { DockConfig } from "../../config";
 import { log } from "../../log";
-import { runDir } from "../../paths";
+import { runDir, stateDir } from "../../paths";
+import { loadProduct } from "../../product";
 import { clearProxyEnv, profileArgs, readProfile, stripModelSettingsArgs, writeSessionSettings } from "../../profile";
 import { JsonlReader } from "../../session/jsonl-reader";
 import { createSessionMcpConfig, createSessionPlugin, removeSessionRun } from "../../session/plugin";
 import { formatTool } from "../../session/tool-format";
-import type { AdapterPrepareContext, AgentAdapter, NormalizedHookResult, PreparedLaunch, TrustSelectionStep } from "../types";
+import type { AdapterPrepareContext, AgentAdapter, DirectLaunchContext, NormalizedHookResult, PreparedLaunch, TrustSelectionStep } from "../types";
 
 export const CLAUDE_NESTED_ENV = [
   "CLAUDECODE",
@@ -83,6 +85,39 @@ export const claudeAdapter: AgentAdapter = {
       return { ok: true, path: c.cmd.join(" "), ...(c.version ? { version: c.version } : {}) };
     } catch (e) {
       return { ok: false, error: e instanceof ClaudeNotFoundError ? e.message : String(e).slice(0, 120) };
+    }
+  },
+
+  buildDirectLaunch(ctx: DirectLaunchContext) {
+    const cmd = resolveClaude({ configClaudePath: ctx.cfg.claudePath, runVersion: () => undefined }).cmd;
+    try {
+      const lp = loadProduct(ctx.home);
+      const prof = readProfile(lp);
+      if (prof) {
+        const localDir = join(stateDir(ctx.home), "local-sessions");
+        mkdirSync(localDir, { recursive: true });
+        const directRunDir = join(localDir, `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+        mkdirSync(directRunDir, { recursive: true });
+        const tempSettingsPath = writeSessionSettings(directRunDir, prof);
+        return {
+          cmd,
+          args: [
+            ...stripModelSettingsArgs(ctx.cfg.claudeArgs),
+            "--dangerously-skip-permissions",
+            ...profileArgs(prof.model, tempSettingsPath),
+            ...(ctx.continueLast ? ["--continue"] : []),
+          ],
+          tempSettingsPath,
+          clearProxyEnv: prof.clearProxyEnv,
+        };
+      }
+      return {
+        cmd,
+        args: [...ctx.cfg.claudeArgs, "--dangerously-skip-permissions", ...(ctx.continueLast ? ["--continue"] : [])],
+      };
+    } catch (e) {
+      if (e instanceof ClaudeNotFoundError) throw e;
+      throw Object.assign(e instanceof Error ? e : new Error(String(e)), { code: "profile_error" });
     }
   },
 
