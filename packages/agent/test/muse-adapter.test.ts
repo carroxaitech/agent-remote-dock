@@ -74,15 +74,15 @@ describe("Muse 路径解析", () => {
 });
 
 describe("Muse 启动参数", () => {
-  test("恒带 --disable-sandbox；resume 仅有历史时；模型与额外参数", () => {
+  test("恒带 --yolo（替代 --disable-sandbox）；resume 仅有历史时；模型与额外参数去重", () => {
     expect(buildMuseArgs({ museCmd: ["muse"], continueLast: true, workspaceHasHistory: false, museArgs: [] }))
-      .toEqual(["muse", "--disable-sandbox"]);
+      .toEqual(["muse", "--yolo"]);
     expect(buildMuseArgs({ museCmd: ["muse"], continueLast: true, workspaceHasHistory: true, museArgs: [] }))
-      .toEqual(["muse", "--disable-sandbox", "resume", "--last"]);
-    expect(buildMuseArgs({ museCmd: ["muse"], continueLast: false, workspaceHasHistory: true, museArgs: ["--disable-sandbox", "--foo"] }))
-      .toEqual(["muse", "--disable-sandbox", "--foo"]);
+      .toEqual(["muse", "--yolo", "resume", "--last"]);
+    expect(buildMuseArgs({ museCmd: ["muse"], continueLast: false, workspaceHasHistory: true, museArgs: ["--yolo", "--disable-sandbox", "--disable-approval", "--foo"] }))
+      .toEqual(["muse", "--yolo", "--foo"]);
     expect(buildMuseArgs({ museCmd: ["muse"], continueLast: false, workspaceHasHistory: false, model: "muse-ember-1.1", museArgs: [] }))
-      .toEqual(["muse", "--disable-sandbox", "--model", "muse-ember-1.1"]);
+      .toEqual(["muse", "--yolo", "--model", "muse-ember-1.1"]);
   });
 });
 
@@ -151,7 +151,7 @@ describe("Muse 会话准备与 Hook 归一化", () => {
       hookBaseUrl: "http://127.0.0.1:1/hook/t",
       baseEnv: { XDG_CONFIG_HOME: realCfgHome, XDG_DATA_HOME: realDataHome },
     });
-    expect(prepared.argv).toEqual([fakeExe, "--disable-sandbox", "resume", "--last"]);
+    expect(prepared.argv).toEqual([fakeExe, "--yolo", "resume", "--last"]);
     const tmpCfgHome = prepared.env.XDG_CONFIG_HOME!;
     expect(tmpCfgHome).toContain("muse-config");
     const settings = JSON.parse(readFileSync(join(tmpCfgHome, "muse", "settings.json"), "utf8")) as Record<string, any>;
@@ -370,7 +370,7 @@ describe("协议读路径宽容（未知内核不整条拒收）", () => {
 });
 
 describe("适配器直启构建 buildDirectLaunch", () => {
-  test("muse 直启参数：恒带 --disable-sandbox，有历史时 resume", () => {
+  test("muse 直启参数：恒带 --yolo，有历史时 resume", () => {
     const root = mkTmp("muse-direct-");
     const fakeExe = join(root, "muse.exe");
     writeFileSync(fakeExe, "MZ", "utf8");
@@ -378,7 +378,8 @@ describe("适配器直启构建 buildDirectLaunch", () => {
     const adapter = createAdapter("muse");
     const fresh = adapter.buildDirectLaunch!({ cfg, home: root, cwd: "D:\\no-such-ws", continueLast: false });
     expect(fresh.cmd).toEqual([fakeExe]);
-    expect(fresh.args[0]).toBe("--disable-sandbox");
+    expect(fresh.args[0]).toBe("--yolo");
+    expect(fresh.args).not.toContain("--disable-sandbox");
     expect(fresh.args).not.toContain("resume");
 
     // 有历史工作区：XDG_DATA_HOME 下放一条 metadata 匹配的会话

@@ -23,7 +23,7 @@ function str(v: unknown): string | undefined {
   return typeof v === "string" && v ? v : undefined;
 }
 
-/** 组装 muse 参数：恒带 --disable-sandbox（dock 的 ConPTY 托管环境不做系统沙箱设置）；续接仅在工作区有历史时用 resume --last */
+/** 组装 muse 参数：恒带 --yolo（关审批+沙箱并信任工作区，与 claude/agy 恒带 --dangerously-skip-permissions 对齐；--yolo 已含关沙箱，不再单带 --disable-sandbox）；续接仅在工作区有历史时用 resume --last */
 export function buildMuseArgs(opts: {
   museCmd: string[];
   continueLast: boolean;
@@ -31,10 +31,10 @@ export function buildMuseArgs(opts: {
   model?: string;
   museArgs: string[];
 }): string[] {
-  const extra = opts.museArgs.filter((a) => a !== "--disable-sandbox");
+  const extra = opts.museArgs.filter((a) => a !== "--yolo" && a !== "--disable-sandbox" && a !== "--disable-approval");
   const resume = opts.continueLast && opts.workspaceHasHistory ? ["resume", "--last"] : [];
   const model = opts.model && opts.model.trim() ? ["--model", opts.model.trim()] : [];
-  return [...opts.museCmd, "--disable-sandbox", ...resume, ...model, ...extra];
+  return [...opts.museCmd, "--yolo", ...resume, ...model, ...extra];
 }
 
 function normalizeWsRoot(p: string): string {

@@ -344,7 +344,7 @@ describe("ChannelBridge 通用 TUI 斜杠命令卡片", () => {
   });
 
   test("进窗无新进展保持静默；/menu 展示快捷命令卡片；/list 显示与网页一致的会话短标题", async () => {
-    expect(TELEGRAM_BOT_COMMANDS.map((c) => c.command)).toEqual(["list", "new", "files", "get", "screen", "esc", "menu", "help"]);
+    expect(TELEGRAM_BOT_COMMANDS.map((c) => c.command)).toEqual(["list", "new", "files", "get", "screen", "esc", "menu", "close"]);
 
     const h = setup("Ready\n❯ ");
     // 更新会话带 topic（短标题）
@@ -363,7 +363,7 @@ describe("ChannelBridge 通用 TUI 斜杠命令卡片", () => {
     h.sendText("/menu");
     await Bun.sleep(40);
     expect(h.tr.sent.length).toBe(1);
-    expect((h.tr.sent[0]!.msg.buttons ?? []).flat().map((b) => b.text)).toEqual(["会话", "新建", "文件", "终端", "打断", "帮助"]);
+    expect((h.tr.sent[0]!.msg.buttons ?? []).flat().map((b) => b.text)).toEqual(["会话", "新建", "文件", "终端", "打断", "关闭"]);
 
     // 点击「会话」或发 /list：按钮显示短标题「修复飞书卡片布局（proj）」而非原始 ID
     h.clickBtn(h.tr.sent[0]!.msg, "会话", h.tr.sent[0]!.id);
@@ -373,5 +373,33 @@ describe("ChannelBridge 通用 TUI 斜杠命令卡片", () => {
     expect(listBtn).toContain("修复飞书卡片布局（proj）");
     expect(listBtn).not.toContain("s1");
     h.bridge.stop();
+  });
+
+  test("/close 与菜单关闭按钮：发 session.close 关当前会话、无会话时提示", async () => {
+    const h = setup("Ready\n❯ ");
+    h.sendText("/menu");
+    await Bun.sleep(40);
+    const menu = h.tr.sent[0]!;
+    expect(menu.msg.text).toContain("/close  关闭当前会话");
+    expect((menu.msg.buttons ?? []).flat().map((b) => b.text)).toEqual(["会话", "新建", "文件", "终端", "打断", "关闭"]);
+    h.clickBtn(menu.msg, "关闭", menu.id);
+    await Bun.sleep(40);
+    expect(h.toDaemon.find((m) => m.type === "session.close")?.sessionId).toBe("s1");
+    expect(h.tr.sent.some((s) => s.msg.text.includes("已关闭会话"))).toBe(true);
+
+    // 文本 /close 同样生效；removed 后再发只提示无会话、不重发 close
+    const h2 = setup("Ready\n❯ ");
+    h2.sendText("/close");
+    await Bun.sleep(40);
+    expect(h2.toDaemon.find((m) => m.type === "session.close")?.sessionId).toBe("s1");
+    h2.bridge.deliver({ type: "session.removed", v: 1, sessionId: "s1", reason: "closed" });
+    await Bun.sleep(20);
+    const before = h2.toDaemon.length;
+    h2.sendText("/close");
+    await Bun.sleep(40);
+    expect(h2.toDaemon.length).toBe(before);
+    expect(h2.tr.sent.at(-1)?.msg.text).toContain("当前没有会话");
+    h.bridge.stop();
+    h2.bridge.stop();
   });
 });

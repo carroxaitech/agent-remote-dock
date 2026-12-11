@@ -43,7 +43,7 @@ export interface BridgeOptions {
 
 type TuiKeyAction = "up" | "down" | "left" | "right" | "tab" | "enter" | "esc" | "refresh";
 
-type QuickCmd = "list" | "new" | "files" | "screen" | "esc" | "help";
+type QuickCmd = "list" | "new" | "files" | "screen" | "esc" | "close";
 
 type ButtonAction =
   | { t: "session"; sessionId: string }
@@ -71,7 +71,7 @@ const ACK_TEXT: Record<string, string> = {
   pc_typing: "电脑上正在输入，过几秒再发", busy: "Agent 还在启动，稍后再发", not_found: "会话不存在或已结束",
   decision_closed: "这个选择已经处理过了", bad_cwd: "目录不在常用目录里或不存在", launch_failed: "打开会话失败",
 };
-const MY_COMMANDS = new Set(["/start", "/help", "/menu", "/list", "/new", "/esc", "/stop", "/files", "/f", "/get", "/screen", "/tui"]);
+const MY_COMMANDS = new Set(["/start", "/help", "/menu", "/list", "/new", "/esc", "/stop", "/close", "/files", "/f", "/get", "/screen", "/tui"]);
 
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 /** 按最大长度切分（尽量在换行处切） */
@@ -111,7 +111,7 @@ export class ChannelBridge {
   private activeToolsSilent = new Map<string, { lines: Map<string, string>; toolCount: number; turnStart: number }>();
   private deferredDecisions = new Map<string, { sessionId: string; decision: Decision }>();
   private lastCatchupAt = 0;
-  private pendingReq = new Map<string, { kind: "open" | "input" | "respond" | "keys" | "snapshot" }>();
+  private pendingReq = new Map<string, { kind: "open" | "input" | "respond" | "keys" | "snapshot" | "close" }>();
   private pendingSnapshots = new Map<string, { resolve: (text: string | null) => void; timer: ReturnType<typeof setTimeout> }>();
   private activeTui = new Map<string, TuiCard>();
   private slashWatch = new Map<string, { hit: boolean }>();
@@ -191,7 +191,7 @@ export class ChannelBridge {
     this.buttons.set(id, action);
     return { text: cut(text, 60), data: id };
   }
-  private req(kind: "open" | "input" | "respond" | "keys" | "snapshot"): string {
+  private req(kind: "open" | "input" | "respond" | "keys" | "snapshot" | "close"): string {
     const id = `${this.browserId}-${++this.reqSeq}`;
     this.pendingReq.set(id, { kind });
     return id;
@@ -234,6 +234,12 @@ export class ChannelBridge {
             this.activeTui.delete(sid);
           }
           this.slashWatch.delete(sid);
+          for (const [did, c] of this.cards.entries()) {
+            if (c.sessionId !== sid) continue;
+            for (const bid of c.buttonIds) this.buttons.delete(bid);
+            this.cards.delete(did);
+          }
+          for (const [mid, s] of this.msgSession.entries()) if (s === sid) this.msgSession.delete(mid);
           for (const [did, def] of this.deferredDecisions.entries()) if (def.sessionId === sid) this.deferredDecisions.delete(did);
           if (this.current === sid) this.current = null;
           if (wasActive) {
@@ -554,6 +560,7 @@ export class ChannelBridge {
       else if (cmd === "/files" || cmd === "/f") await this.sendFilesList();
       else if (cmd === "/get") await this.handleGetCommand(text.slice(text.indexOf(cmd) + cmd.length).trim());
       else if (cmd === "/screen" || cmd === "/tui") await this.handleManualScreen(e);
+      else if (cmd === "/close") await this.sendCloseSession(e);
       else await this.sendEsc(e);
       return;
     }
@@ -707,13 +714,14 @@ export class ChannelBridge {
       "/screen 查看并操控当前终端界面（简写 /tui）",
       "/esc    打断当前会话或退出弹窗",
       "/menu   打开快捷命令面板",
+      "/close  关闭当前会话（回复某条消息时关该会话）",
       "直接发文字/图片/文件交给当前会话；原生 / 命令（如 /model、/usage 等）直接发送即可。",
     ].join("\n");
   }
   private async sendCommandMenu(): Promise<void> {
     const buttons: ChatButton[][] = [
       [this.btn("会话", { t: "cmd", cmd: "list" }), this.btn("新建", { t: "cmd", cmd: "new" }), this.btn("文件", { t: "cmd", cmd: "files" })],
-      [this.btn("终端", { t: "cmd", cmd: "screen" }), this.btn("打断", { t: "cmd", cmd: "esc" }), this.btn("帮助", { t: "cmd", cmd: "help" })],
+      [this.btn("终端", { t: "cmd", cmd: "screen" }), this.btn("打断", { t: "cmd", cmd: "esc" }), this.btn("关闭", { t: "cmd", cmd: "close" })],
     ];
     await this.send({ text: this.helpText(), buttons });
   }
@@ -753,6 +761,20 @@ export class ChannelBridge {
     }
     void this.o.sendToDaemon(this.browserId, { type: "input.keys", v: 1, reqId: this.req("keys"), sessionId: target, keys: ["esc"] });
     await this.send({ text: `已向 ${this.title(target)} 发送 Esc。` }, target);
+  }
+
+  /** /close 或菜单关闭按钮：与网页同一条 session.close 链路；目标与 /esc 一致（回复消息所属会话优先，否则当前会话） */
+  private async sendCloseSession(e: ChatEvent): Promise<void> {
+    const replyTo = e.kind === "text" ? e.replyTo : undefined;
+    const target = (replyTo && this.msgSession.get(replyTo)) || this.resolveCurrent();
+    if (!target) {
+      await this.send({ text: this.sessions.size === 0 ? "当前没有会话，无需关闭。发送 /new 新建一个。" : "有多个会话，请先发送 /list 选择当前会话（或回复某个会话的消息），再发送 /close。" });
+      return;
+    }
+    const t = this.title(target);
+    const rest = this.sessions.size - 1;
+    void this.o.sendToDaemon(this.browserId, { type: "session.close", v: 1, reqId: this.req("close"), sessionId: target });
+    await this.send({ text: `已关闭会话「${t}」。${rest > 0 ? `还剩 ${rest} 个会话，发送 /list 选择当前会话。` : "发送 /new 新建一个。"}` }, target);
   }
 
   // ---------------- 通用终端 TUI 交互卡片（不硬编码任何 Claude 命令） ----------------
@@ -1097,6 +1119,8 @@ export class ChannelBridge {
         await this.openOrUpdateTuiCard(target, "/screen", snap, snap, true);
       } else if (a.cmd === "esc") {
         await this.sendEsc(e);
+      } else if (a.cmd === "close") {
+        await this.sendCloseSession(e);
       } else {
         await this.sendCommandMenu();
       }

@@ -186,3 +186,23 @@ test("P19-S9 提问卡片：按钮回调（类型头为 card 也处理）→ 卡
     expect(t).not.toContain("t-fake-tenant-token");
   }
 }, 90000);
+
+test("P19-S9 /close 与菜单关闭按钮：关掉当前会话", async () => {
+  await stack.phone.waitFor((m) => m.type === "state" && m.sessionId === sid && m.state.phase === "idle", 20000);
+  const beforePosts = posts(fake, OWNER_CHAT).length;
+  const freshPost = async (needle: string) => {
+    let found: ApiCall | undefined;
+    await waitFor(() => { found = posts(fake, OWNER_CHAT).slice(beforePosts).find((c) => textOf(c).includes(needle)); return !!found; }, 20000);
+    return found!;
+  };
+  fake.text(OWNER, OWNER_CHAT, "/menu");
+  const menu = await freshPost("/close  关闭当前会话");
+  const bs = buttonsOf(menu);
+  expect(bs.at(-1)!.text.content).toBe("关闭");
+  expect(bs.some((b) => b.text.content === "帮助")).toBe(false);
+  fake.press(OWNER, OWNER_CHAT, bs.at(-1)!.value.d, msgIdOf(fake, menu));
+  await freshPost("已关闭会话");
+  await stack.phone.waitFor((m) => m.type === "session.removed" && m.sessionId === sid, 20000);
+  fake.text(OWNER, OWNER_CHAT, "/close");
+  await freshPost("当前没有会话");
+}, 60000);

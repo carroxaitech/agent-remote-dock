@@ -183,6 +183,43 @@ test("P19-S8 回复某条消息发给那条消息所属的会话；/esc；会话
   for (const f of existsSync(logs) ? readdirSync(logs) : []) expect(readFileSync(join(logs, f), "utf8")).not.toContain(TOKEN);
 }, 60000);
 
+test("P19-S8 /close 与菜单关闭按钮：关掉当前会话；TG 原生菜单末项为 close", async () => {
+  const cmdsCall = fake.calls.find((c) => c.method === "setMyCommands");
+  expect(cmdsCall).toBeTruthy();
+  const names = (cmdsCall!.body.commands as { command: string }[]).map((c) => c.command);
+  expect(names.at(-1)).toBe("close");
+  expect(names).not.toContain("help");
+
+  const before = fake.calls.length;
+  const fresh = (pred: (c: Call) => boolean) => (c: Call) => fake.calls.indexOf(c) >= before && pred(c);
+  fake.text(OWNER, "/new");
+  let menu = await waitSend(fake, OWNER, fresh((c) => String(c.body.text).includes("选择目录新建会话") || String(c.body.text).includes("先选择内核")));
+  if (String(menu.body.text).includes("先选择内核")) {
+    const ab = buttons(menu).find((b) => b.text === "Claude Code")!;
+    fake.press(OWNER, ab.callback_data, messageIdOf(fake, menu));
+    menu = await waitSend(fake, OWNER, fresh((c) => String(c.body.text).includes("选择目录新建会话")));
+  }
+  const dirBtn = buttons(menu).find((b) => stack.workDir.endsWith(b.text.replace(/^…/, "")))!;
+  fake.press(OWNER, dirBtn.callback_data, messageIdOf(fake, menu));
+  await waitSend(fake, OWNER, fresh((c) => String(c.body.text).includes("🆕 新会话")));
+  const up = await stack.phone.waitFor((m) => m.type === "session.upsert" && m.session.sessionId !== sid && m.session.state.phase === "idle", 30000);
+  if (up.type !== "session.upsert") throw new Error("no session");
+  const sid2 = up.session.sessionId;
+
+  fake.text(OWNER, "/menu");
+  const menuMsg = await waitSend(fake, OWNER, fresh((c) => String(c.body.text).includes("/close")));
+  expect(String(menuMsg.body.text)).toContain("/close  关闭当前会话");
+  const bs = buttons(menuMsg);
+  expect(bs.at(-1)!.text).toBe("关闭");
+  expect(bs.some((b) => b.text === "帮助")).toBe(false);
+  fake.press(OWNER, bs.at(-1)!.callback_data, messageIdOf(fake, menuMsg));
+  await waitSend(fake, OWNER, fresh((c) => String(c.body.text).includes("已关闭会话")));
+  await stack.phone.waitFor((m) => m.type === "session.removed" && m.sessionId === sid2, 20000);
+
+  fake.text(OWNER, "/close");
+  await waitSend(fake, OWNER, fresh((c) => String(c.body.text).includes("当前没有会话")));
+}, 90000);
+
 test("P19-S8 Telegram 传输：429 按 retry_after 等待后重试成功；长文本分段", async () => {
   const t = new TelegramTransport({ botToken: TOKEN, apiBase: fake.url });
   fake.set429(1);
