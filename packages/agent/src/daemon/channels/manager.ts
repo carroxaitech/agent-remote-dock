@@ -19,6 +19,8 @@ export interface ChannelManagerOptions {
   productName?: string;
   files?: FileService;
   onSessionActivated?: (sessionId: string, channel: ChannelName) => void;
+  /** 可选内核清单提供者（透传给桥的新建会话选内核步骤） */
+  agents?: () => Array<{ kind: import("@carroxdock/shared").AgentKind; label: string }>;
   /** 测试用：替换传输实现 */
   transportFactory?: (name: ChannelName, cfg: Record<string, unknown>) => ChatTransport | null;
 }
@@ -66,6 +68,7 @@ export class ChannelManager {
         ...(this.o.productName ? { productName: this.o.productName } : {}),
         ...(this.o.files ? { files: this.o.files } : {}),
         ...(this.o.onSessionActivated ? { onSessionActivated: this.o.onSessionActivated } : {}),
+        ...(this.o.agents ? { agents: this.o.agents } : {}),
         ...(progress !== undefined ? { progressIntervalMs: progress } : {}),
       });
       this.bridges.set(name, { bridge, key });

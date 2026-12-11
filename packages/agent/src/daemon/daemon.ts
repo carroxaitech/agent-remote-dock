@@ -254,9 +254,12 @@ export async function startDaemon(opts: { home?: string; config?: DockConfig; co
   hubLink.connect();
   let productName: string | undefined;
   try { productName = loadProduct(home)?.product.name; } catch { productName = undefined; }
+  let loadedProduct: ReturnType<typeof loadProduct> = null;
+  try { loadedProduct = loadProduct(home); } catch { loadedProduct = null; }
   channels = new ChannelManager({
     home, deviceName: () => deviceName(cfg), ...(productName ? { productName } : {}),
     files,
+    agents: () => listAvailableAgents(cfg, loadedProduct),
     onSessionActivated: (sessionId, ch) => registry.noteSessionSource(sessionId, ch),
     ...(opts.channelTransportFactory ? { transportFactory: opts.channelTransportFactory } : {}),
     sendToDaemon: (from, msg) => registry.handleBrowserMsg(from, msg),

@@ -24,6 +24,8 @@ export interface BridgeOptions {
   files?: FileService;
   /** 当聊天端激活某会话（进入会话自动接管、切换会话或发消息）时通知守护进程更新活跃来源 */
   onSessionActivated?: (sessionId: string, channel: ChannelName) => void;
+  /** 可选内核清单（新建会话先选内核再选目录）；缺省时沿用守护默认内核直接选目录 */
+  agents?: () => Array<{ kind: AgentKind; label: string }>;
   /** 进展消息两次编辑的最小间隔（默认 3000 ms） */
   progressIntervalMs?: number;
   /** 飞书进入会话自动补历史的防抖间隔（默认 3000 ms） */
@@ -46,6 +48,7 @@ type QuickCmd = "list" | "new" | "files" | "screen" | "esc" | "help";
 type ButtonAction =
   | { t: "session"; sessionId: string }
   | { t: "open"; cwd: string; agent?: AgentKind }
+  | { t: "new_agent"; agent: AgentKind }
   | { t: "file"; path: string }
   | { t: "cmd"; cmd: QuickCmd }
   | { t: "tui_key"; sessionId: string; key: TuiKeyAction }
@@ -725,6 +728,17 @@ export class ChannelBridge {
   }
   private async sendNew(agent?: AgentKind): Promise<void> {
     if (this.workDirs.length === 0) { await this.send({ text: "电脑上还没有常用目录，请先在电脑的启动界面添加。" }); return; }
+    if (!agent && this.o.agents) {
+      const avail = this.o.agents();
+      if (avail.length === 0) { await this.send({ text: "电脑上没有可用的 Agent 内核，请先在电脑上安装 Claude Code / Antigravity / Muse。" }); return; }
+      if (avail.length === 1) {
+        agent = avail[0]!.kind;
+      } else {
+        const rows = avail.map((a) => [this.btn(a.label, { t: "new_agent", agent: a.kind })]);
+        await this.send({ text: "新建会话：先选择内核：", buttons: rows });
+        return;
+      }
+    }
     const label = agent ? `（${createAdapter(agent).displayName}）` : "";
     const rows = this.workDirs.map((d) => [this.btn(d.length > 50 ? `…${d.slice(-49)}` : d, { t: "open", cwd: d, ...(agent ? { agent } : {}) })]);
     await this.send({ text: `选择目录新建会话${label}：`, buttons: rows });
@@ -1052,6 +1066,11 @@ export class ChannelBridge {
       await this.o.transport.ackButton(e.callbackId, "已切换");
       const caught = await this.catchupSession(a.sessionId);
       if (!caught) await this.send({ text: `当前会话：${this.displayTitle(a.sessionId)}` }, a.sessionId);
+      return;
+    }
+    if (a.t === "new_agent") {
+      await this.o.transport.ackButton(e.callbackId);
+      await this.sendNew(a.agent);
       return;
     }
     if (a.t === "open") {

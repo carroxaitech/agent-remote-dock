@@ -197,6 +197,47 @@ test("Telegram 方案 A：电脑/网页工作时不推进度卡、静音落盘�
   bridge.stop();
 });
 
+test("TG/飞书 /new 先选内核再选目录，open 动作带所选 agent", async () => {
+  const home = tmpDir("ch-new-agent");
+  dirs.push(home);
+  saveChannelsState(home, { bindings: { telegram: { chatId: "1001", userId: "1001", boundAt: 1000 } } });
+  const transport = new FakeTransport("telegram");
+  const daemonMsgs: Array<Record<string, unknown>> = [];
+  const bridge = new ChannelBridge({
+    home,
+    transport,
+    sendToDaemon: (_from, msg) => { daemonMsgs.push(msg as unknown as Record<string, unknown>); },
+    deviceName: () => "PC",
+    agents: () => [
+      { kind: "claude", label: "Claude Code" },
+      { kind: "agy", label: "Antigravity" },
+      { kind: "muse", label: "Muse" },
+    ],
+  });
+  bridge.start();
+  bridge.deliver({ type: "snapshot", v: 1, device: { name: "PC", workDirs: ["D:\\Project"], allowAnyDir: false }, sessions: [] });
+
+  transport.emit({ kind: "text", chatId: "1001", userId: "1001", text: "/new" });
+  await Bun.sleep(60);
+  const picker = transport.sent.at(-1)!;
+  expect(picker.m.text).toContain("先选择内核");
+  expect(picker.m.buttons!.flat().map((b) => b.text)).toEqual(["Claude Code", "Antigravity", "Muse"]);
+
+  const museBtn = picker.m.buttons!.flat().find((b) => b.text === "Muse")!;
+  transport.emit({ kind: "button", chatId: "1001", userId: "1001", data: museBtn.data, callbackId: "cb-1", messageId: "m-1" });
+  await Bun.sleep(60);
+  const dirsMsg = transport.sent.at(-1)!;
+  expect(dirsMsg.m.text).toContain("（Muse）");
+  // 再点目录按钮 → 发给守护的 session.open 必须带所选 muse 内核
+  const dirBtn = dirsMsg.m.buttons![0]![0]!;
+  transport.emit({ kind: "button", chatId: "1001", userId: "1001", data: dirBtn.data, callbackId: "cb-2", messageId: "m-2" });
+  await Bun.sleep(60);
+  const openMsg = daemonMsgs.find((m) => m.type === "session.open");
+  expect(openMsg).toBeDefined();
+  expect(openMsg).toMatchObject({ cwd: "D:\\Project", agent: "muse" });
+  bridge.stop();
+});
+
 test("TelegramTransport.send 在 silent=true 时携带 disable_notification=true", async () => {
   const bodies: Record<string, unknown>[] = [];
   const t = new TelegramTransport({

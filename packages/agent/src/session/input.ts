@@ -60,6 +60,8 @@ export function keySequence(spec: KeySpec, applicationCursor = false): string {
 export interface InputHandlerOptions {
   write: (s: string) => void;
   submitDelayMs?: number;
+  /** 以 "/" 开头的命令文本在回车前额外等待的毫秒数（命令面板过滤渲染所需，实测 muse 约需 600ms） */
+  slashSubmitDelayMs?: number;
   getApplicationCursorKeys?: () => boolean;
 }
 
@@ -67,6 +69,7 @@ export interface InputHandlerOptions {
 export class InputHandler {
   private writeFn: (s: string) => void;
   private submitDelayMs: number;
+  private slashSubmitDelayMs: number;
   private getApp: () => boolean;
   /** 手机发出的文字队列（供 P8 origin 判定） */
   readonly phoneTexts: string[] = [];
@@ -74,6 +77,7 @@ export class InputHandler {
   constructor(opts: InputHandlerOptions) {
     this.writeFn = opts.write;
     this.submitDelayMs = opts.submitDelayMs ?? 80;
+    this.slashSubmitDelayMs = opts.slashSubmitDelayMs ?? 700;
     this.getApp = opts.getApplicationCursorKeys ?? (() => false);
   }
 
@@ -89,7 +93,9 @@ export class InputHandler {
     if (text === "/") { this.writeFn("/"); return; }
     // 多行用括号粘贴写入（P1-S7 已验证多行可用）
     this.writeFn(text.includes("\n") ? `\x1b[200~${text}\x1b[201~` : text);
-    await Bun.sleep(this.submitDelayMs);
+    // 斜杠命令需等终端的命令面板按输入过滤完成后再回车，否则回车只换行不执行（muse 实测 80ms 不足、600ms 可）
+    const delay = text.trimStart().startsWith("/") ? Math.max(this.submitDelayMs, this.slashSubmitDelayMs) : this.submitDelayMs;
+    await Bun.sleep(delay);
     this.writeFn("\r");
   }
 

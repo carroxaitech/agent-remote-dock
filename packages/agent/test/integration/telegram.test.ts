@@ -93,7 +93,12 @@ test("P19-S8 绑定：未绑定账号只收到一次提示且不能操作；错�
 let sid = "";
 test("P19-S8 /new 新建会话；提问卡片点按钮回答；卡片改为已回答；收到最终回复", async () => {
   fake.text(OWNER, "/new");
-  const menu = await waitSend(fake, OWNER, (c) => String(c.body.text).includes("选择目录新建会话"));
+  let menu = await waitSend(fake, OWNER, (c) => String(c.body.text).includes("选择目录新建会话") || String(c.body.text).includes("先选择内核"));
+  if (String(menu.body.text).includes("先选择内核")) {
+    const ab = buttons(menu).find((b) => b.text === "Claude Code")!;
+    fake.press(OWNER, ab.callback_data, messageIdOf(fake, menu));
+    menu = await waitSend(fake, OWNER, (c) => String(c.body.text).includes("选择目录新建会话"));
+  }
   const dirBtn = buttons(menu).find((b) => stack.workDir.endsWith(b.text.replace(/^…/, "")))!;
   expect(dirBtn).toBeTruthy();
   fake.press(OWNER, dirBtn.callback_data, messageIdOf(fake, menu));

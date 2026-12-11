@@ -141,6 +141,15 @@ test("P19-S9 分片的 /bind 重组后绑定成功；/new 卡片按钮新建会�
   await waitPost(fake, OWNER_CHAT, (t) => t.includes("已绑定"));
   expect(loadChannelsState(stack.home).bindings.feishu?.userId).toBe(OWNER);
   fake.text(OWNER, OWNER_CHAT, "/new");
+  let sawPicker = false;
+  const first = await waitPost(fake, OWNER_CHAT, (t) => {
+    if (t.includes("先选择内核")) { sawPicker = true; return true; }
+    return t.includes("选择目录新建会话");
+  });
+  if (sawPicker) {
+    const ab = buttonsOf(first).find((b) => b.text.content === "Claude Code")!;
+    fake.press(OWNER, OWNER_CHAT, ab.value.d, msgIdOf(fake, first));
+  }
   const menu = await waitPost(fake, OWNER_CHAT, (t) => t.includes("选择目录新建会话"));
   const btn = buttonsOf(menu).find((b) => stack.workDir.endsWith(b.text.content.replace(/^…/, "")))!;
   const s = fake.press(OWNER, OWNER_CHAT, btn.value.d, msgIdOf(fake, menu));

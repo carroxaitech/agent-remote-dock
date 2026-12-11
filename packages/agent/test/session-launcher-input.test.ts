@@ -30,6 +30,29 @@ test("validateCwd：不存在/非目录/范围外 bad_cwd，范围内与 allowAn
   expect(validateCwd(proj2, [inside], false).ok).toBe(false);
 });
 
+test("InputHandler 斜杠命令回车前加长等待（命令面板过滤所需），普通文本不额外等待", async () => {
+  const writes: string[] = [];
+  const h = new InputHandler({ write: (s) => writes.push(s), submitDelayMs: 5, slashSubmitDelayMs: 120 });
+  const t0 = Date.now();
+  await h.handleText("/model");
+  const slashElapsed = Date.now() - t0;
+  expect(slashElapsed).toBeGreaterThanOrEqual(100);
+  expect(writes).toEqual(["/model", "\r"]);
+
+  writes.length = 0;
+  const t1 = Date.now();
+  await h.handleText("hello");
+  const plainElapsed = Date.now() - t1;
+  expect(plainElapsed).toBeLessThan(100);
+  expect(writes).toEqual(["hello", "\r"]);
+
+  // 前导空格的斜杠命令同样适用
+  writes.length = 0;
+  const t2 = Date.now();
+  await h.handleText("  /help");
+  expect(Date.now() - t2).toBeGreaterThanOrEqual(100);
+});
+
 test("InputHandler 第一版：text 写入+80ms 后回车并登记，keys 映射", async () => {
   const writes: string[] = [];
   const h = new InputHandler({ write: (s) => writes.push(s), submitDelayMs: 10 });
