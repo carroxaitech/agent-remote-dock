@@ -64,6 +64,23 @@ test("InputHandler 斜杠默认延时 200ms（muse 实测阈值约 120ms、160ms
   expect(writes).toEqual(["/model", "\r"]);
 });
 
+test("InputHandler delayForText 覆盖普通与斜杠文本（整段文本传入回调）", async () => {
+  const writes: string[] = [];
+  const seen: string[] = [];
+  const h = new InputHandler({
+    write: (s) => writes.push(s), submitDelayMs: 5, slashSubmitDelayMs: 5,
+    delayForText: (t) => { seen.push(t); return 120; },
+  });
+  const t0 = Date.now();
+  await h.handleText("hello");
+  expect(Date.now() - t0).toBeGreaterThanOrEqual(100);
+  const t1 = Date.now();
+  await h.handleText("/model");
+  expect(Date.now() - t1).toBeGreaterThanOrEqual(100);
+  expect(seen).toEqual(["hello", "/model"]);
+  expect(writes).toEqual(["hello", "\r", "/model", "\r"]);
+});
+
 test("InputHandler 第一版：text 写入+80ms 后回车并登记，keys 映射", async () => {
   const writes: string[] = [];
   const h = new InputHandler({ write: (s) => writes.push(s), submitDelayMs: 10 });

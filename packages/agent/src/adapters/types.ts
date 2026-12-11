@@ -124,4 +124,7 @@ export interface AgentAdapter {
 
   /** 启动阶段信任目录对话框的选项定位逻辑 */
   selectTrustStep(yes: boolean, screenText: string): TrustSelectionStep;
+
+  /** 远程文本发送时回车前等待毫秒数（按文本长度）；未提供时用通用默认（普通 80ms、斜杠 200ms） */
+  submitSettleDelay?(textLength: number): number;
 }

@@ -247,6 +247,11 @@ export function createMuseAdapter(): AgentAdapter {
       return MUSE_NESTED_ENV;
     },
 
+    submitSettleDelay(textLength: number): number {
+      // 实测 muse 输入处理约 150ms 基数 + 近 1ms/字：回车早于处理完成只会换行（45字阈值约200ms、200字约400ms、640字约800ms）
+      return Math.min(4000, Math.max(200, 200 + Math.floor((textLength * 6) / 5)));
+    },
+
     selectTrustStep(yes: boolean, screenText: string): TrustSelectionStep {
       // muse 信任/沙箱对话框实测：选项行以高亮标记（⟩/❯/>）标出当前项，信任类选项在前、退出类在后
       const lines = screenText.split(/\r?\n/);

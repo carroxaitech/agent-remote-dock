@@ -84,6 +84,18 @@ describe("Muse 启动参数", () => {
     expect(buildMuseArgs({ museCmd: ["muse"], continueLast: false, workspaceHasHistory: false, model: "muse-ember-1.1", museArgs: [] }))
       .toEqual(["muse", "--yolo", "--model", "muse-ember-1.1"]);
   });
+
+  test("submitSettleDelay 按长度缩放（200+1.2ms/字、上限 4000）；claude/agy 不提供", () => {
+    const muse = createAdapter("muse");
+    expect(muse.submitSettleDelay!(0)).toBe(200);
+    expect(muse.submitSettleDelay!(6)).toBe(207);
+    expect(muse.submitSettleDelay!(45)).toBe(254);
+    expect(muse.submitSettleDelay!(200)).toBe(440);
+    expect(muse.submitSettleDelay!(640)).toBe(968);
+    expect(muse.submitSettleDelay!(100000)).toBe(4000);
+    expect(createAdapter("claude").submitSettleDelay).toBeUndefined();
+    expect(createAdapter("agy").submitSettleDelay).toBeUndefined();
+  });
 });
 
 describe("MuseTranscriptReader", () => {

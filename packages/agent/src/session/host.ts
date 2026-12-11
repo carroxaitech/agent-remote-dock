@@ -499,7 +499,11 @@ export async function startSessionHost(args: SessionArgs & { home?: string }): P
   ptyRef = pty;
   const screen = new ScreenModel(initSize.cols, initSize.rows);
   screenRef = screen;
-  inputHandler = new InputHandler({ write: (s) => pty.write(s), getApplicationCursorKeys: () => screenRef?.applicationCursorKeys ?? false });
+  inputHandler = new InputHandler({
+    write: (s) => pty.write(s),
+    getApplicationCursorKeys: () => screenRef?.applicationCursorKeys ?? false,
+    ...(adapter.submitSettleDelay ? { delayForText: (text: string) => adapter.submitSettleDelay!(text.length) } : {}),
+  });
   const terminal = new TerminalView({
     sessionId: args.hostId, screen,
     send: (to, msg) => link.sendOut(to, msg),
