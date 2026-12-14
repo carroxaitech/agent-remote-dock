@@ -10,6 +10,7 @@ import { runHidden } from "../proc";
 import { selfCommand } from "../self-command";
 import { spawnPty, type PtyProcess } from "../session/pty";
 import { sessionBaseEnv } from "../session/login-env";
+import { isProxyEnvName, windowsProxyEnv, withAgentProxy } from "../session/agent-proxy";
 import type { DockConfig } from "../config";
 import { loadProduct } from "../product";
 import { PROXY_ENV_NAMES, profileStatus } from "../profile";
@@ -57,6 +58,8 @@ export function buildSessionCmdText(opts: {
     const v = opts.env[k];
     if (typeof v === "string") parts.push(`$env:${k}=${psQuote(v)}`);
   }
+  // Windows Terminal 旧进程不会继承本次启动器的环境；显式携带已设置的代理变量。
+  for (const [k, v] of Object.entries(windowsProxyEnv(opts.env))) parts.push(`$env:${k}=${psQuote(v)}`);
   parts.push(`Set-Location -LiteralPath ${psQuote(opts.cwd)}`);
   const agentFlag = opts.agent ? ` --agent ${opts.agent}` : "";
   const extraFlags = [
@@ -126,11 +129,11 @@ export function buildLocalDirectCmdText(opts: {
  * 纯本地秒开模式（无 Hub 且无聊天通道）：不启动后台 daemon，直接拉起本地 Claude Code 或 Antigravity 窗口。
  * 退出窗口后零后台残留进程，随时可安全移动或删除程序目录。
  */
-export function openLocalDirect(
+export async function openLocalDirect(
   home: string,
   cfg: DockConfig,
   opts: { cwd: string; continueLast: boolean; agent?: AgentKind },
-): { ok: boolean; code?: string; sessionId?: string; message?: string } {
+): Promise<{ ok: boolean; code?: string; sessionId?: string; message?: string }> {
   const agent: AgentKind = opts.agent ?? cfg.defaultAgent ?? "claude";
   const adapter = createAdapter(agent);
   let agentCmd: string[];
@@ -155,12 +158,18 @@ export function openLocalDirect(
 
   if (process.platform === "win32") {
     try {
+      // 取启动器/登录环境作为继承层，但只把代理变量额外传给新窗口。
+      const proxyInput = clearProxy ? windowsProxyEnv(cfg.env) : windowsProxyEnv(sessionBaseEnv(), cfg.env);
+      const extraEnv = {
+        ...Object.fromEntries(Object.entries(cfg.env).filter(([key]) => !isProxyEnvName(key))),
+        ...await withAgentProxy(proxyInput, { clearProxyEnv: clearProxy }),
+      };
       const cmdText = buildLocalDirectCmdText({
         cwd: opts.cwd,
         agentCmd,
         agentArgs,
         clearProxyEnv: clearProxy,
-        extraEnv: cfg.env,
+        extraEnv,
         ...(tempSettingsPath ? { tempSettingsPath } : {}),
       });
       const encoded = encodeCmdText(cmdText);

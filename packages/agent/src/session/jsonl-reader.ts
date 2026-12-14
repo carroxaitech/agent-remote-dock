@@ -7,10 +7,12 @@ export interface ThinkingText { key: string; messageId: string; text: string }
 /** 终端提问请求（muse 的 user_input_prompt_requested）：供宿主打开 PTY 驱动的提问卡片 */
 export interface PromptRequest {
   promptId: string;
-  questions: Array<{ question: string; header?: string; multiSelect: boolean; options: Array<{ label: string; description?: string }> }>;
+  questions: NonNullable<import("@carroxdock/shared").Decision["questions"]>;
+  asynchronous?: boolean;
 }
+export interface PromptSettlement { promptId: string; outcome: string; answers?: unknown[] }
 /** order：文字与思考摘要按文件中的先后（索引分别指向 assistantTexts / thinking），用于正确排序 */
-export interface JsonlReadResult { assistantTexts: AssistantText[]; commands: CommandRecord[]; thinking: ThinkingText[]; order: Array<{ kind: "text" | "thinking"; index: number }>; prompts?: PromptRequest[]; promptSettled?: string[] }
+export interface JsonlReadResult { assistantTexts: AssistantText[]; commands: CommandRecord[]; thinking: ThinkingText[]; order: Array<{ kind: "text" | "thinking"; index: number }>; prompts?: PromptRequest[]; promptSettled?: PromptSettlement[] }
 export interface HistoryItem { kind: "user" | "assistant"; text: string; messageId?: string }
 
 /** 所有 Agent 增量对话日志读取器实现的统一接口 */

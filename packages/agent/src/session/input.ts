@@ -85,8 +85,27 @@ export class InputHandler {
     this.getApp = opts.getApplicationCursorKeys ?? (() => false);
   }
 
+  private tail: Promise<void> = Promise.resolve();
+  private queued = 0;
+  private stopped = false;
+  get submitting(): boolean { return this.queued > 0; }
+  dispose(): void { this.stopped = true; }
+
+  // 同一 PTY 每次只允许一段正文和它自己的回车。控制键仍可打断等待。
+  handleText(text: string, submit = true, canSend: () => boolean = () => true): Promise<void> {
+    if (this.queued >= 32) return Promise.reject(new Error("输入队列已满"));
+    const send = async () => {
+      if (this.stopped || !canSend()) throw new Error("当前状态无法发送");
+      await this.submit(text, submit);
+    };
+    const task = this.queued++ === 0 ? send() : this.tail.then(send);
+    const result = task.finally(() => { this.queued--; });
+    this.tail = result.catch(() => undefined);
+    return result;
+  }
+
   /** submit=false：只把文字送进终端、不回车（键盘面板的输入法页，P18-S3） */
-  async handleText(text: string, submit = true): Promise<void> {
+  private async submit(text: string, submit: boolean): Promise<void> {
     if (!submit) {
       this.writeFn(text.includes("\n") ? `\x1b[200~${text}\x1b[201~` : text);
       return;
@@ -100,6 +119,7 @@ export class InputHandler {
     // 斜杠命令需等终端的命令面板过滤就绪后再回车，否则回车被吞（muse 实测：100ms 全失败、130ms 全通过、热会话 160ms 有一次抖动失败，200ms 冷 6/6+热 5/5 全过）；适配器提供 delayForText 时以它为准（muse 按文本长度缩放）
     const delay = this.delayForText ? this.delayForText(text) : text.trimStart().startsWith("/") ? Math.max(this.submitDelayMs, this.slashSubmitDelayMs) : this.submitDelayMs;
     await Bun.sleep(delay);
+    if (this.stopped) throw new Error("会话已结束");
     this.writeFn("\r");
   }
 

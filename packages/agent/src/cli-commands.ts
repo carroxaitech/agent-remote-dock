@@ -119,7 +119,7 @@ const HUB_USAGE = [
   "Usage:",
   "  cdock hub status [--json]",
   "  cdock hub set [--url <wss://...>] [--token <token>] [--name <deviceName>]",
-  "                [--default-agent <claude|agy>]",
+  "                [--default-agent <claude|agy|muse>]",
   "                [--mirror <https://...|clear>] [--clear-mirror]",
   "                [--launcher <auto|wt|pwsh|powershell|tmux|headless>]",
   "                [--allow-any-dir <true|false>]",

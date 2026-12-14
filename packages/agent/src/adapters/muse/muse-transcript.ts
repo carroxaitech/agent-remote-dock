@@ -9,7 +9,8 @@
  * retained_frame 行内嵌 children[].record_json 子记录，需递归展开。
  */
 import { closeSync, existsSync, fstatSync, openSync, readFileSync, readSync } from "node:fs";
-import type { HistoryItem, JsonlReadResult, TranscriptReader } from "../../session/jsonl-reader";
+import { parseMuseQuestions } from "./muse-decisions";
+import type { PromptRequest, HistoryItem, JsonlReadResult, TranscriptReader } from "../../session/jsonl-reader";
 
 function isRec(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
@@ -58,6 +59,8 @@ export class MuseTranscriptReader implements TranscriptReader {
   private emittedPrompts = new Set<string>();
   private emittedSettled = new Set<string>();
   private fallbackIndex = 0;
+  private asyncCalls = new Map<string, PromptRequest>();
+  private asyncPending = new Map<string, PromptRequest>();
 
   constructor(path: string) {
     this.path = path;
@@ -79,6 +82,8 @@ export class MuseTranscriptReader implements TranscriptReader {
         this.emittedThinking.clear();
         this.emittedPrompts.clear();
         this.emittedSettled.clear();
+        this.asyncCalls.clear();
+        this.asyncPending.clear();
       }
       if (size === this.offset) return out;
       const len = size - this.offset;
@@ -119,8 +124,20 @@ export class MuseTranscriptReader implements TranscriptReader {
         if (!view) continue;
         const { kind, event } = view;
 
-        if (kind === "started") {
-          const prompt = str(event.prompt);
+        // 正在执行的轮次通过 inbox 投递，空闲时直接开始新一轮。
+        if (kind === "started" || kind === "inbox_item_drained") {
+          const delivered = isRec(event.delivery_snapshot) ? event.delivery_snapshot : undefined;
+          const prompt = kind === "started" ? str(event.prompt) : str(delivered?.body);
+          if (prompt && this.asyncPending.size) {
+            for (const [promptId, pending] of this.asyncPending) {
+              const q = pending.questions[0]!;
+              const prefix = `Question: ${q.question}\nAnswer: `;
+              if (!prompt.startsWith(prefix)) continue;
+              this.asyncPending.delete(promptId);
+              (out.promptSettled ??= []).push({ promptId, outcome: "answered", answers: [{ id: q.id, selected_label: prompt.slice(prefix.length) }] });
+              break;
+            }
+          }
           if (!this.sessionSummary && prompt && !prompt.trim().startsWith("/")) {
             this.sessionSummary = prompt;
           }
@@ -138,38 +155,52 @@ export class MuseTranscriptReader implements TranscriptReader {
           continue;
         }
 
-        // 提问工具不触发 PreToolUse/PostToolUse Hook（实测），改从日志记录开卡
+        // 异步题没有同步题的 requested/settled 事件：只在工具确认 accepted 后开卡。
+        if (kind === "assistant_tool_calls_committed" && Array.isArray(event.tool_calls)) {
+          for (const call of event.tool_calls.filter(isRec)) {
+            if (call.name !== "request_user_input_async" || !str(call.call_id)) continue;
+            try {
+              const args = typeof call.args === "string" ? JSON.parse(call.args) : call.args;
+              const questions = parseMuseQuestions(args?.questions, true);
+              const promptId = String(call.call_id);
+              if (questions.length && !this.emittedPrompts.has(promptId)) this.asyncCalls.set(promptId, { promptId, questions, asynchronous: true });
+            } catch { /* 参数不完整时不产生错误卡片 */ }
+          }
+        }
+        if (kind === "tool_result_batch_committed" && this.asyncCalls.size && Array.isArray(event.results)) {
+          for (const result of event.results.filter(isRec)) {
+            const id = str(result.tool_call_id);
+            const pending = id && this.asyncCalls.get(id);
+            if (!pending) continue;
+            this.asyncCalls.delete(id);
+            try { if (JSON.parse(String(result.text)).status !== "accepted") continue; } catch { continue; }
+            this.emittedPrompts.add(id);
+            // Ctrl+Q 界面每次只提交一道题，各自有独立的 Question/Answer 回执。
+            pending.questions.forEach((question, i) => {
+              const promptId = `${id}:${i}`;
+              const item = { promptId, questions: [question], asynchronous: true };
+              this.asyncPending.set(promptId, item);
+              (out.prompts ??= []).push(item);
+            });
+          }
+        }
         if (kind === "user_input_prompt_requested") {
           const promptId = str(event.prompt_id) ?? str(event.tool_call_id);
-          if (promptId && !this.emittedPrompts.has(promptId) && Array.isArray(event.questions)) {
-            this.emittedPrompts.add(promptId);
-            const questions = (event.questions as unknown[])
-              .filter(isRec)
-              .map((q) => ({
-                question: String(q.question ?? q.prompt ?? ""),
-                ...(str(q.header) ? { header: str(q.header) } : {}),
-                multiSelect: q.multiSelect === true || q.multi_select === true || q.multiple === true,
-                options: (Array.isArray(q.options) ? q.options : [])
-                  .filter(isRec)
-                  .map((o) => ({
-                    label: String(o.label ?? o.text ?? ""),
-                    ...(str(o.description) ? { description: str(o.description) } : {}),
-                  }))
-                  .filter((o) => o.label.length > 0),
-              }))
-              .filter((q) => q.question.length > 0 && q.options.length > 0);
-            if (questions.length > 0) {
+          if (promptId && !this.emittedPrompts.has(promptId) && !this.emittedSettled.has(promptId)) {
+            const questions = parseMuseQuestions(event.questions);
+            if (questions.length) {
+              this.emittedPrompts.add(promptId);
               (out.prompts ??= []).push({ promptId, questions });
             }
           }
           continue;
         }
-
         if (kind === "user_input_prompt_settled") {
           const promptId = str(event.prompt_id) ?? str(event.tool_call_id);
           if (promptId && !this.emittedSettled.has(promptId)) {
             this.emittedSettled.add(promptId);
-            (out.promptSettled ??= []).push(promptId);
+            (out.promptSettled ??= []).push({ promptId, outcome: str(event.outcome) ?? "cancelled",
+              ...(Array.isArray(event.answers) ? { answers: event.answers } : {}) });
           }
           continue;
         }
@@ -196,7 +227,8 @@ export class MuseTranscriptReader implements TranscriptReader {
     let raw = "";
     try { raw = readFileSync(this.path, "utf8"); } catch { return []; }
     const items: HistoryItem[] = [];
-    const seenMsg = new Map<string, string>();
+    const seenMsg = new Map<string, number>();
+    const seenPrompts = new Set<string>();
     for (const line of raw.split("\n")) {
       const t = line.trim();
       if (!t) continue;
@@ -211,18 +243,25 @@ export class MuseTranscriptReader implements TranscriptReader {
           const prompt = str(event.prompt);
           if (!prompt) continue;
           if (!this.sessionSummary && !prompt.trim().startsWith("/")) this.sessionSummary = prompt;
+          const promptId = str(event.run_id) ?? (isRec(rec.payload) ? str(rec.payload.run_id) : undefined) ?? str(event.id);
+          if (promptId && seenPrompts.has(promptId)) continue;
+          if (promptId) seenPrompts.add(promptId);
           items.push({ kind: "user", text: prompt });
         } else if (kind === "assistant_message_committed") {
           const text = str(event.text);
           const mid = str(event.message_id) ?? str(event.provider_item_id);
           if (!text || !text.trim()) continue;
-          if (mid) seenMsg.set(mid, text);
-          items.push({ kind: "assistant", text, ...(mid ? { messageId: mid } : {}) });
+          const previous = mid ? seenMsg.get(mid) : undefined;
+          if (previous !== undefined) {
+            items[previous] = { kind: "assistant", text, messageId: mid };
+          } else {
+            if (mid) seenMsg.set(mid, items.length);
+            items.push({ kind: "assistant", text, ...(mid ? { messageId: mid } : {}) });
+          }
         }
       }
     }
-    // 同一 message_id 可能被 retained 帧重复记录：按最后一次文本去重（保持出现顺序）
-    void seenMsg;
-    return items.slice(-limit);
+    // 先去重再截取，避免 retained 帧挤出其他历史。
+    return limit > 0 ? items.slice(-limit) : [];
   }
 }

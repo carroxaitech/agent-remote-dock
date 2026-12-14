@@ -57,7 +57,7 @@ export interface ConsoleMirrorOptions {
   getWindowSize?: () => WindowSize | null;
   isNarrow?: () => boolean;
   onExitNarrow?: (size: WindowSize) => void;
-  onPcKey?: () => void;
+  onPcKey?: (key: string) => void;
 }
 
 /**
@@ -96,7 +96,7 @@ export class ConsoleMirror {
   private getWindowSize: () => WindowSize | null;
   private isNarrowFn: () => boolean;
   private onExitNarrow?: (size: WindowSize) => void;
-  private onPcKey?: () => void;
+  private onPcKey?: (key: string) => void;
   private resizeTimer: ReturnType<typeof setTimeout> | null = null;
   private pendingSize: WindowSize | null = null;
   private restoreWinStdout: (() => void) | null = null;
@@ -157,7 +157,7 @@ export class ConsoleMirror {
   handlePcInput(d: string | Uint8Array): void {
     const s = typeof d === "string" ? d : new TextDecoder().decode(d);
     if (!s) return;
-    if (!isTerminalAutoReply(s)) { this.lastPcKeyAt = Date.now(); try { this.onPcKey?.(); } catch { /* ignore */ } }
+    if (!isTerminalAutoReply(s)) { this.lastPcKeyAt = Date.now(); try { this.onPcKey?.(s); } catch { /* ignore */ } }
     this.pty.write(s);
   }
 

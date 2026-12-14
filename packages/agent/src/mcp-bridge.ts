@@ -55,7 +55,7 @@ export function formatSendFileOutput(res: FileSendResponse): string {
   if (!res.results.length) return res.message || "没有可发送的文件。";
   const lines: string[] = [];
   for (const r of res.results) {
-    if (!r.ok) {
+    if (!r.webAdded) {
       lines.push(`✗ ${r.path}：发送失败（${r.error ?? "未知错误"}）`);
       continue;
     }
@@ -66,7 +66,7 @@ export function formatSendFileOutput(res: FileSendResponse): string {
       const label = CHANNEL_NAME_ZH[ch.channel] ?? ch.channel;
       statusParts.push(ch.ok ? `已直接发送到${label}` : `${label}发送未成功（${ch.reason ?? "未知原因"}）`);
     }
-    lines.push(`✓ ${r.name ?? r.path}${sizeText}：${statusParts.join("；")}\n  路径：${r.path}`);
+    lines.push(`${r.ok ? "✓" : "✗"} ${r.name ?? r.path}${sizeText}：${statusParts.join("；")}\n  路径：${r.path}`);
   }
   return lines.join("\n");
 }

@@ -538,7 +538,7 @@ test("E19 电脑离线：首页显示离线与缓存的会话，进入能看到�
   try {
     await waitFor(page, (s) => !s.deviceOnline, 15000, "device offline");
     await page.goto(new URL("/", page.url()).toString(), { waitUntil: "domcontentloaded" });
-    await expect(page.getByText("○ 离线（显示本地缓存）")).toBeVisible({ timeout: 15000 });
+    await expect(page.locator(".home-status.muted")).toContainText("离线", { timeout: 15000 });
     await expect(page.getByText("配对信息失效")).toHaveCount(0);
     await page.locator(".session-card").filter({ hasText: sid.slice(0, 8) }).first().click();
     await expect(page.getByText("电脑离线，显示本地缓存")).toBeVisible({ timeout: 10000 });
@@ -614,7 +614,9 @@ test("E26 终端区域很矮时（输入法弹出）字仍清楚，只显示光�
   await expect(page.locator(".terminal-pane")).toBeVisible({ timeout: 10000 });
   await waitFor(page, (s) => frameText(s, sid).includes("Claude orange"), 15000, "config view");
   const vp = page.viewportSize()!;
+  // 不同系统字体下 440px 仍能放满 12 行。直接限制终端高度，保证真正覆盖行裁剪。
   await page.setViewportSize({ width: vp.width, height: 440 });
+  await page.addStyleTag({ content: '.terminal-pane { max-height: 128px !important; min-height: 0 !important; }' });
   await page.waitForTimeout(1200);
   const info = await page.evaluate(() => {
     const c = document.querySelector(".terminal-canvas") as HTMLCanvasElement;

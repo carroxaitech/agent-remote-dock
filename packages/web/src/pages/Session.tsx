@@ -120,7 +120,7 @@ export default function Session({ sessionId, client }: { sessionId: string; clie
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scrollerEl]);
-  useEffect(() => { if (decisions.some((d) => d.viaTerminal)) { setTermOpen(true); setKbOpen(true); } }, [decisions]);
+  useEffect(() => { if (decisions.some(d => d.viaTerminal && !d.questions?.length)) { setTermOpen(true); setKbOpen(true); } }, [decisions]);
 
   const newCount = Math.max(0, items.length - seenCount);
   const userIdx = useMemo(() => userItemIndices(items), [items]);
@@ -154,10 +154,14 @@ export default function Session({ sessionId, client }: { sessionId: string; clie
     requestAnimationFrame(step);
   }
 
+  const [closing, setClosing] = useState(false);
   async function closeSession() {
-    if (!window.confirm("结束该会话？电脑窗口将关闭。")) return;
+    if (closing || !window.confirm("结束该会话？电脑窗口将关闭。")) return;
+    setClosing(true);
     const r = await client.request({ type: "session.close", v: 1, reqId: newReqId(), sessionId });
+    setClosing(false);
     if (r.ok) navigate("/");
+    else window.alert(r.message ?? "关闭请求未确认，请检查会话状态。");
   }
 
   const displayTopic = sessionDisplayTopic(summary, blocks);
@@ -174,7 +178,7 @@ export default function Session({ sessionId, client }: { sessionId: string; clie
             文件{artifacts.length > 0 ? `(${artifacts.length})` : ""}
           </button>
           <button type="button" className={termOpen ? "btn btn-primary head-btn" : "btn head-btn"} onClick={() => { setTermOpen((o) => !o); setKbOpen(true); }}>{termOpen ? "对话" : "终端"}</button>
-          <button type="button" className="btn btn-danger head-btn" aria-label="结束会话" onClick={() => void closeSession()}>结束</button>
+          <button type="button" className="btn btn-danger head-btn" aria-label="结束会话" disabled={closing} onClick={() => void closeSession()}>{closing ? "关闭中…" : "结束"}</button>
         </div>
         <div className="head-sub">
           <SessionStateLine sessState={sessState} />

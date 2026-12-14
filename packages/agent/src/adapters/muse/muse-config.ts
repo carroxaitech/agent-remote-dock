@@ -1,14 +1,7 @@
-/**
- * Muse 会话级临时配置目录构建器：
- * muse 的 Hook 子进程环境被脱敏（仅注入 MUSE_SESSION_ID/MUSE_THREAD_ID，自定义变量全部剥离），
- * 无法用 agy 式全局插件 + env 门控；改用每会话临时 XDG_CONFIG_HOME：
- * - muse/settings.json = 用户真实设置合并 + dock Hook 转发 + cdock MCP（send_file）
- * - muse/auth.json 从用户真实配置目录硬链接（失败回退拷贝），共享账号登录态
- * 会话结束随 runDir 一起删除（removeSessionRun），真实用户配置目录不被写入。
- */
-import { copyFileSync, existsSync, linkSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+/** 仅覆盖当前进程，不复制认证文件，不改变登录目录。 */
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { runDir } from "../../paths";
+import { join } from "node:path";
 import { selfCommand } from "../../self-command";
 
 export const MUSE_HOOK_EVENTS = [
@@ -55,82 +48,33 @@ export function buildMuseHookEntry(event: string, hookBaseUrl: string, selfCmd: 
   return entry;
 }
 
-/** 合并用户设置：保留用户其它字段与自有 Hook（dock 的追加在后），cdock MCP 覆盖同名项 */
-export function buildMuseSettings(userSettings: Record<string, unknown>, opts: {
-  sessionId: string;
-  home: string;
-  hookBaseUrl: string;
-  selfCmd?: string[];
-}): Record<string, unknown> {
-  const selfCmd = opts.selfCmd ?? selfCommand();
-  const out: Record<string, unknown> = { ...userSettings };
-  out.schema_version = 1;
-
-  const userHooks = isRec(userSettings.hooks) ? userSettings.hooks : {};
-  const hooks: Record<string, unknown> = { ...userHooks };
-  for (const event of MUSE_HOOK_EVENTS) {
-    const mine = buildMuseHookEntry(event, opts.hookBaseUrl, selfCmd);
-    const existing = hooks[event];
-    hooks[event] = Array.isArray(existing) ? [...existing, mine] : [mine];
+/** 同一事件的 -c 覆盖会替换数组；合并已配置的处理器，保留其他设置和受管 Hook。
+ * 不把用户自有 Hook（含命令或环境密钥）带入进程参数：有同名处理器时走独立文件。
+ */
+export function buildMuseOverrides(opts: {
+  sessionId: string; home: string; hookBaseUrl: string; realMuseConfigDir: string; selfCmd?: string[];
+}): string[] {
+  const cmd = opts.selfCmd ?? selfCommand();
+  const settingsPath = join(opts.realMuseConfigDir, "settings.json");
+  const settings: unknown = existsSync(settingsPath)
+    ? JSON.parse(readFileSync(settingsPath, "utf8").replace(/^\uFEFF/, "")) : {};
+  if (!isRec(settings)) throw new Error("Muse 用户设置格式不正确");
+  const existing = isRec(settings.hooks) ? settings.hooks : {};
+  const overrides: string[] = [];
+  const hooks = Object.fromEntries(MUSE_HOOK_EVENTS.map((event) => [event, [buildMuseHookEntry(event, opts.hookBaseUrl, cmd)]]));
+  if (settings.managed_hooks_path && MUSE_HOOK_EVENTS.some((event) => existing[event] !== undefined)) {
+    throw new Error("Muse 已同时配置同名 Hook 和 managed_hooks_path，拒绝覆盖已有处理器");
   }
-  out.hooks = hooks;
-
-  const userMcp = isRec(userSettings.mcpServers) ? userSettings.mcpServers : {};
-  out.mcpServers = {
-    ...userMcp,
-    cdock: {
-      type: "stdio",
-      command: selfCmd[0]!,
-      args: [...selfCmd.slice(1), "mcp-bridge", "--session-id", opts.sessionId, "--home", opts.home],
-    },
-  };
-  return out;
-}
-
-export interface MuseSessionConfig {
-  /** 临时 XDG_CONFIG_HOME（传给子进程 env） */
-  configHome: string;
-  museConfigDir: string;
-}
-
-export function buildMuseSessionConfig(opts: {
-  sessionId: string;
-  home: string;
-  hookBaseUrl: string;
-  /** 用户真实 muse 配置目录（~/.config/muse 或 $XDG_CONFIG_HOME/muse），auth.json 来源 */
-  realMuseConfigDir: string;
-  selfCmd?: string[];
-}): MuseSessionConfig {
-  const base = runDir(opts.sessionId, opts.home);
-  const configHome = join(base, "muse-config");
-  const museConfigDir = join(configHome, "muse");
-  mkdirSync(museConfigDir, { recursive: true });
-
-  let userSettings: Record<string, unknown> = {};
-  const realSettingsPath = join(opts.realMuseConfigDir, "settings.json");
-  if (existsSync(realSettingsPath)) {
-    try {
-      const parsed: unknown = JSON.parse(readFileSync(realSettingsPath, "utf8"));
-      if (isRec(parsed)) userSettings = parsed;
-    } catch { /* 用户设置损坏时按空设置起步，dock 功能不受影响 */ }
+  if (!settings.managed_hooks_path) {
+    const dir = runDir(opts.sessionId, opts.home);
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const file = join(dir, "muse-hooks.json");
+    writeFileSync(file, JSON.stringify({ schema_version: 1, hooks }), { mode: 0o600, flag: "wx" });
+    overrides.push("-c", `managed_hooks_path=${JSON.stringify(file)}`);
+  } else {
+    for (const [event, entries] of Object.entries(hooks)) overrides.push("-c", `hooks.${event}=${JSON.stringify(entries)}`);
   }
-  const settings = buildMuseSettings(userSettings, {
-    sessionId: opts.sessionId,
-    home: opts.home,
-    hookBaseUrl: opts.hookBaseUrl,
-    selfCmd: opts.selfCmd,
-  });
-  writeFileSync(join(museConfigDir, "settings.json"), JSON.stringify(settings, null, 2), "utf8");
-
-  const realAuth = join(opts.realMuseConfigDir, "auth.json");
-  const dstAuth = join(museConfigDir, "auth.json");
-  if (existsSync(realAuth) && !existsSync(dstAuth)) {
-    try {
-      linkSync(realAuth, dstAuth);
-    } catch {
-      try { copyFileSync(realAuth, dstAuth); } catch { /* 无登录态时由 muse 自行处理未登录提示 */ }
-    }
-  }
-
-  return { configHome, museConfigDir };
+  const mcp = { command: cmd[0]!, args: [...cmd.slice(1), "mcp-bridge", "--session-id", opts.sessionId, "--home", opts.home] };
+  overrides.push("-c", `mcpServers.cdock=${JSON.stringify(mcp)}`);
+  return overrides;
 }

@@ -18,7 +18,7 @@ export interface BlockEngineOptions {
   /** 终端提问（不走 Hook 的内核，如 muse 的 request_user_input）：Reader 读到 prompt 请求时回调宿主开卡 */
   onUserInputPrompt?: (prompt: import("./jsonl-reader").PromptRequest) => void;
   /** 提问已在电脑端答完（settled 记录到达）：回调宿主关闭对应卡片 */
-  onUserInputSettled?: (promptId: string) => void;
+  onUserInputSettled?: (settled: import("./jsonl-reader").PromptSettlement) => void;
   getPhoneTexts?: () => Array<string | PhoneTextEntry>;
   /** 可选：自定义对话日志读取器（默认 Claude JsonlReader） */
   createTranscriptReader?: (path: string) => TranscriptReader;
@@ -143,6 +143,7 @@ export class BlockEngine {
     // 终端提问（不走 Hook 的内核）：转发宿主开卡/关卡
     if (res.prompts) {
       for (const p of res.prompts) {
+        if (res.promptSettled?.some((s) => s.promptId === p.promptId)) continue;
         try { this.opts.onUserInputPrompt?.(p); } catch { /* ignore */ }
       }
     }
@@ -190,11 +191,17 @@ export class BlockEngine {
               else { const id = h.messageId ? `a-${h.messageId}` : `h-a-${++this.counter}`; const b = this.upsert({ id, ts: receivedAt, kind: "assistant", markdown: truncateBytes(h.text, 65536), final: false }); this.lastAssistantBlockId = b.id; }
             }
             // 回填后偏移移到文件末尾，避免重复
-            this.reader.readNew();
+            const history = this.reader.readNew();
+            // 续接只恢复未落定的阻塞题；异步题不具有持久待办语义。
+            for (const p of history.prompts ?? []) {
+              if (!p.asynchronous && !history.promptSettled?.some(result => result.promptId === p.promptId)) {
+                this.opts.onUserInputPrompt?.(p);
+              }
+            }
           } else if (source === "clear") {
             this.upsert({ id: `n-clear-${++this.counter}`, ts: receivedAt, kind: "notice", level: "info", text: "会话已清空" });
           }
-          this.setState("idle");
+          if (this._state.phase !== "waiting_decision") this.setState("idle");
           break;
         }
         case "UserPromptSubmit": {
@@ -293,7 +300,7 @@ export class BlockEngine {
         case "Notification": {
           const nt = s(body.notification_type);
           if (nt === "idle_prompt") { if (this._state.phase !== "waiting_decision") this.setState("waiting_input"); }
-          else if (nt === "elicitation_dialog") { this.upsert({ id: `n-elicit-${++this.counter}`, ts: receivedAt, kind: "notice", level: "info", text: "Claude 需要在终端中输入，请打开终端面板" }); this.setState("waiting_input"); }
+          else if (nt === "elicitation_dialog") { this.upsert({ id: `n-elicit-${++this.counter}`, ts: receivedAt, kind: "notice", level: "info", text: "Agent 需要在终端中输入，请打开终端面板" }); this.setState("waiting_input"); }
           break;
         }
         case "Stop": {

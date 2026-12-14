@@ -1,6 +1,6 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { runHidden } from "../../proc";
 
 export const MUSE_INSTALL_HINT = "未找到 Muse CLI (muse)，请先安装 muse 或在配置中设置 musePath";
@@ -51,13 +51,26 @@ function defaultRunVersion(cmd: string[]): string | undefined {
   }
 }
 
+/** 官方 Windows 包装器会对 JSON 参数二次转义；按它的版本指针直接启动同一二进制。 */
+export function museNativeCommand(cmd: string[]): string[] {
+  const entry = cmd[0];
+  if (process.platform !== "win32" || !entry || !/\.(cmd|bat)$/i.test(entry)) return cmd;
+  const dir = dirname(entry);
+  const versionFile = join(dir, ".muse-version");
+  const version = existsSync(versionFile) ? readFileSync(versionFile, "utf8").trim() : "";
+  const binary = join(dir, `muse-bin-${version}.exe`);
+  if (!/^[\w.-]+$/.test(version) || !existsSync(binary)) throw new MuseNotFoundError("请将 musePath 指向 Muse 原生可执行文件（.exe）");
+  return [binary, ...cmd.slice(1)];
+}
+
 export function resolveMuse(deps: ResolveMuseDeps = {}): MuseResolution {
   const platform = deps.platform ?? process.platform;
   const exists = deps.exists ?? existsSync;
   const which = deps.which ?? ((n: string) => defaultWhich(n, platform));
   const runVersion = deps.runVersion ?? defaultRunVersion;
 
-  const explicit = (deps.configMusePath ?? deps.envMusePath ?? process.env.CARROXDOCK_MUSE_PATH ?? "").trim();
+  const explicit = [deps.configMusePath, deps.envMusePath ?? process.env.CARROXDOCK_MUSE_PATH]
+    .map((value) => value?.trim()).find(Boolean);
   if (explicit) {
     if (!exists(explicit)) throw new MuseNotFoundError(`配置的 musePath 不存在：${explicit}`);
     const cmd = [explicit];

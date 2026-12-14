@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pluginDir, runDir, stateDir } from "../paths";
 import { selfCommand } from "../self-command";
@@ -85,6 +85,24 @@ export function removeSessionRun(sessionId: string, home: string): void {
   try { rmSync(runDir(sessionId, home), { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); } catch { /* ignore */ }
 }
 
+/** 宿主独立于守护进程，重启期间不能仅凭尚未重连就判定为孤儿。 */
+export function markSessionRun(sessionId: string, home: string): void {
+  const dir = runDir(sessionId, home);
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  writeFileSync(join(dir, "host.pid"), String(process.pid), { mode: 0o600 });
+}
+
+function hostStillRunning(dir: string): boolean {
+  const marker = join(dir, "host.pid");
+  if (!existsSync(marker)) return false;
+  try {
+    const pid = Number(readFileSync(marker, "utf8"));
+    if (!Number.isSafeInteger(pid) || pid <= 0) return true;
+    process.kill(pid, 0);
+    return true;
+  } catch (e) { return (e as NodeJS.ErrnoException).code !== "ESRCH"; }
+}
+
 /** 守护进程启动时清理没有对应活动宿主的残留目录，返回被清理的 sessionId 列表 */
 export function cleanupOrphanRuns(home: string, activeSessionIds: ReadonlySet<string>): string[] {
   const base = join(stateDir(home), "run");
@@ -93,7 +111,7 @@ export function cleanupOrphanRuns(home: string, activeSessionIds: ReadonlySet<st
   let entries: string[] = [];
   try { entries = readdirSync(base); } catch { return []; }
   for (const id of entries) {
-    if (activeSessionIds.has(id)) continue;
+    if (activeSessionIds.has(id) || hostStillRunning(join(base, id))) continue;
     try { rmSync(join(base, id), { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); removed.push(id); } catch { /* ignore */ }
   }
   return removed;

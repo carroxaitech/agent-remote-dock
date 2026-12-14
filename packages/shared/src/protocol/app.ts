@@ -60,10 +60,12 @@ export const DecisionSchema = z.object({
   createdAt: z.number().finite(), canAllowSession: z.boolean(),
   questions: z.array(z.object({
     question: z.string(), header: z.string().optional(), multiSelect: z.boolean(),
+    id: z.string().optional(), minSelections: z.number().int().positive().optional(), maxSelections: z.number().int().positive().optional(),
     options: z.array(z.object({ label: z.string(), description: z.string().optional(), preview: z.string().superRefine(maxBytes(LIMITS.INPUT_PREVIEW_BYTES)).optional() /* P18-S5：选项的代码预览 */ })),
   })).optional(),
   plan: z.string().superRefine(maxBytes(LIMITS.PLAN_BYTES)).optional(),
   viaTerminal: z.boolean().optional(),
+  asynchronous: z.boolean().optional(),
 });
 export type Decision = z.infer<typeof DecisionSchema>;
 
@@ -71,7 +73,7 @@ export const DecisionAnswerSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("allow") }),
   z.object({ action: z.literal("allow_session") }),
   z.object({ action: z.literal("deny"), message: z.string().max(8192).optional() }),
-  z.object({ action: z.literal("answer"), answers: z.record(z.string(), z.array(z.string())) }),
+  z.object({ action: z.literal("answer"), answers: z.record(z.string(), z.array(z.string())), notes: z.record(z.string(), z.string().max(500)).optional() }),
   z.object({ action: z.literal("approve_plan") }),
   z.object({ action: z.literal("reject_plan"), message: z.string().max(8192).optional() }),
 ]);

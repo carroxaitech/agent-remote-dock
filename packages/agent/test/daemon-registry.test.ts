@@ -44,13 +44,21 @@ test("路由：session 消息转发对应宿主，缺失时 ack not_found，clos
   host.sent.length = 0;
   await reg.handleBrowserMsg("b1", { type: "session.close", v: 1, reqId: "r3", sessionId: "s1" } as BrowserMsg);
   expect(host.parsed()).toEqual([{ t: "daemon.close" }]);
-  expect(toBrowser.at(-1)!.msg).toEqual({ type: "ack", v: 1, reqId: "r3", ok: true });
+  expect(toBrowser.some(({msg}) => msg.type === "ack" && msg.reqId === "r3")).toBe(false);
+  await reg.handleBrowserMsg("b2", { type: "session.close", v: 1, reqId: "other", sessionId: "s1" });
+  expect(host.parsed()).toEqual([{ t: "daemon.close" }]);
   // session.open 无启动器时 launch_failed
   await reg.handleBrowserMsg("b1", { type: "session.open", v: 1, reqId: "r4", cwd: "C:\\proj", continueLast: false } as BrowserMsg);
   expect(toBrowser.at(-1)!.msg).toMatchObject({ type: "ack", reqId: "r4", ok: false, code: "launch_failed" });
   // host.out 定向转发
   reg.handleHostMessage(host, { t: "host.out", to: "b1", msg: { type: "state", v: 1, sessionId: "s1", state: { phase: "idle", since: 1, activeTools: 0 } } });
   expect(toBrowser.at(-1)).toEqual({ to: "b1", msg: { type: "state", v: 1, sessionId: "s1", state: { phase: "idle", since: 1, activeTools: 0 } } });
+  reg.handleHostMessage(host, { t: "host.ended", reason: "closed" });
+  reg.handleHostClose(host);
+  expect(toBrowser.slice(-3).map(x => x.msg)).toEqual([
+    {type:"ack", v:1, reqId:"r3", ok:true}, {type:"ack", v:1, reqId:"other", ok:true},
+    {type:"session.removed",v:1,sessionId:"s1",reason:"closed"},
+  ]);
 });
 
 test("崩溃处理与 push 过滤/tag", async () => {

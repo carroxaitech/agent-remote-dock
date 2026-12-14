@@ -124,7 +124,7 @@ describe("MuseTranscriptReader", () => {
 });
 
 describe("Muse 会话准备与 Hook 归一化", () => {
-  test("临时配置目录、auth 共享、transcript_path 自定位与清理", () => {
+  test("原生认证目录、独立 Hook、transcript_path 自定位与清理", () => {
     const root = mkTmp("muse-prep-");
     const dockHome = join(root, "dock");
     const realCfgHome = join(root, "xdg-config");
@@ -163,18 +163,18 @@ describe("Muse 会话准备与 Hook 归一化", () => {
       hookBaseUrl: "http://127.0.0.1:1/hook/t",
       baseEnv: { XDG_CONFIG_HOME: realCfgHome, XDG_DATA_HOME: realDataHome },
     });
-    expect(prepared.argv).toEqual([fakeExe, "--yolo", "resume", "--last"]);
-    const tmpCfgHome = prepared.env.XDG_CONFIG_HOME!;
-    expect(tmpCfgHome).toContain("muse-config");
-    const settings = JSON.parse(readFileSync(join(tmpCfgHome, "muse", "settings.json"), "utf8")) as Record<string, any>;
-    expect(settings.schema_version).toBe(1);
-    expect(settings.theme).toBe("dark");
-    expect(String(settings.hooks.SessionStart[0].hooks[0].command)).toContain("hook-forward");
+    expect(prepared.argv.slice(0, 4)).toEqual([fakeExe, "--yolo", "resume", "--last"]);
+    expect(prepared.env.XDG_CONFIG_HOME).toBe(realCfgHome);
+    const dir = runDir("dock-sess-1", dockHome);
+    const settings = JSON.parse(readFileSync(join(dir, "muse-hooks.json"), "utf8"));
+    expect(settings.hooks.SessionStart[0].hooks[0].command).toContain("hook-forward");
     expect(settings.hooks.PermissionRequest[0].hooks[0].timeout).toBe(600);
-    expect(settings.hooks.Stop).toHaveLength(2);
-    expect(settings.mcpServers.cdock.args).toContain("mcp-bridge");
-    expect(settings.mcpServers.mine.command).toBe("x");
-    expect(readFileSync(join(tmpCfgHome, "muse", "auth.json"), "utf8")).toBe("secret-auth");
+    expect(prepared.argv.join(" ")).not.toContain("user-stop");
+    expect(prepared.argv.join(" ")).toContain("mcpServers.cdock=");
+    expect(prepared.argv.join(" ")).toContain("mcp-bridge");
+    expect(existsSync(join(dir, "muse-config"))).toBe(false);
+    expect(readFileSync(join(realMuseCfg, "auth.json"), "utf8")).toBe("secret-auth");
+    expect(JSON.parse(readFileSync(join(realMuseCfg, "settings.json"), "utf8")).hooks.Stop).toHaveLength(1);
 
     const norm = adapter.normalizeHookEvent("SessionStart", { session_id: sid, transcript_path: null, source: "startup" });
     expect(norm.event).toBe("SessionStart");
@@ -191,13 +191,13 @@ describe("Muse 会话准备与 Hook 归一化", () => {
 describe("Muse 提问决策与键位", () => {
   const q = { multiSelect: false, options: [{ label: "red" }, { label: "blue" }, { label: "green" }] };
 
-  test("单选命中、自定义文本走 None of the above、空答案兜底、多选勾选", () => {
+  test("单选、无效回答拒绝、多选定位到提交行", () => {
     const down = "\x1b[B";
     expect(planMuseQuestionKeys(q, ["blue"], false)).toEqual([down, "\r"]);
-    expect(planMuseQuestionKeys(q, ["yellow"], false)).toEqual([down, down, down, "\r", "\t", "yellow", "\r"]);
-    expect(planMuseQuestionKeys(q, [], false)).toEqual(["\r"]);
+    expect(planMuseQuestionKeys(q, ["yellow"], false)).toEqual([]);
+    expect(planMuseQuestionKeys(q, [], false)).toEqual([]);
     expect(planMuseQuestionKeys({ ...q, multiSelect: true }, ["red", "green"], false))
-      .toEqual([" ", down, down, " ", "\r"]);
+      .toEqual([" ", down, down, " ", down, down, "\r"]);
   });
 
   test("构建决策卡：questions 数组与单题两种输入形状", () => {
@@ -223,7 +223,7 @@ describe("Muse 提问决策与键位", () => {
       { action: "answer", answers: { "选颜色": ["green"] } },
       {
         writePty: (d) => { writes.push(d); },
-        getScreenText: async () => "",
+        getScreenText: async () => `选颜色\n> ${writes.length + 1}. ${q.options[writes.length]?.label}\nEnter to select · Esc to interrupt`,
         getApplicationCursorKeys: () => false,
       },
       async () => { /* instant */ },
@@ -288,9 +288,9 @@ describe("Muse 提问记录与引擎回调", () => {
     const res = reader.readNew();
     expect(res.prompts).toEqual([{
       promptId: "p1",
-      questions: [{ question: "最喜欢哪种颜色？", header: "Color", multiSelect: false, options: [{ label: "red", description: "红色" }, { label: "blue" }] }],
+      questions: [{ id: "favorite_color", question: "最喜欢哪种颜色？", header: "Color", multiSelect: false, options: [{ label: "red", description: "红色" }, { label: "blue" }] }],
     }]);
-    expect(res.promptSettled).toEqual(["p1"]);
+    expect(res.promptSettled).toEqual([{promptId: "p1", outcome: "answered"}]);
     expect(reader.readNew().prompts).toBeUndefined();
 
     // 引擎转发：SessionStart 带上 transcript_path 后 readJsonlNow 触发回调
@@ -300,11 +300,11 @@ describe("Muse 提问记录与引擎回调", () => {
       cwd: dir,
       createTranscriptReader: (p) => new MuseTranscriptReader(p),
       onUserInputPrompt: (p) => { seen.push(`prompt:${p.promptId}`); },
-      onUserInputSettled: (pid) => { seen.push(`settled:${pid}`); },
+      onUserInputSettled: (pid) => { seen.push(`settled:${pid.promptId}`); },
     });
     engine.handleEvent("SessionStart", { session_id: "s1", transcript_path: file, source: "startup" });
     engine.readJsonlNow();
-    expect(seen).toEqual(["prompt:p1", "settled:p1"]);
+    expect(seen).toEqual(["settled:p1"]); // 同批已落定的题不再闪现开卡
     engine.dispose();
   });
 

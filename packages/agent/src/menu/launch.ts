@@ -322,7 +322,7 @@ async function launchLoop(home: string, lp: LoadedProduct, io: LaunchIO, deps: L
     println(color(C.green, continueLast ? "  正在继续该目录上次的会话…" : "  正在打开会话…"));
     const resolvedDir = dir || defaultEntryDir();
     const r = (!remoteMode && !deps.openSession)
-      ? openLocalDirect(home, cfg, { cwd: resolvedDir, continueLast })
+      ? await openLocalDirect(home, cfg, { cwd: resolvedDir, continueLast })
       : await open(home, resolvedDir, continueLast);
     if (r.ok) {
       println("");

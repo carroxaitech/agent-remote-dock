@@ -27,6 +27,7 @@ function DecisionCard({ sessionId, decision, client, onOpenTerminal }: {
 }) {
   const [denyMsg, setDenyMsg] = useState("");
   const [picked, setPicked] = useState<Record<string, string[]>>({});
+  const [notes, setNotes] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
   const [info, setInfo] = useState<OptionInfoData | null>(null);
@@ -38,7 +39,8 @@ function DecisionCard({ sessionId, decision, client, onOpenTerminal }: {
     if (!r.ok) setNote(r.code === "decision_closed" ? "已在电脑/手机上处理" : (r.message ?? "发送失败"));
   }
 
-  if (decision.viaTerminal) {
+  const manual = decision.asynchronous && (decision.questions?.length ?? 0) !== 1;
+  if (decision.viaTerminal && (!decision.questions?.length || manual)) {
     return (
       <article className="decision-card">
         <h3>{decision.title}</h3>
@@ -65,33 +67,46 @@ function DecisionCard({ sessionId, decision, client, onOpenTerminal }: {
           </div>
         </>
       )}
-      {decision.kind === "question" && decision.questions?.map((q) => (
-        <div key={q.question} className="question">
+      {decision.kind === "question" && decision.questions?.map((q) => {
+        const key = q.id ?? q.question;
+        const cur = picked[key] ?? [];
+        return <div key={key} className="question">
           <div className="q-title">{q.header ? `${q.header} · ` : ""}{q.question}</div>
+          {q.multiSelect && <div className="muted">选择 {q.minSelections ?? 1} 至 {q.maxSelections ?? q.options.length} 项</div>}
           <div className="row wrap">
             {q.options.map((o) => {
-              const sel = (picked[q.question] ?? []).includes(o.label);
-              const toggle = () => setPicked((p) => {
-                const cur = p[q.question] ?? [];
-                const next = q.multiSelect ? (sel ? cur.filter((x) => x !== o.label) : [...cur, o.label]) : [o.label];
-                return { ...p, [q.question]: next };
-              });
+              const sel = cur.includes(o.label);
+              const full = q.multiSelect && !sel && cur.length >= (q.maxSelections ?? q.options.length);
+              const toggle = () => {
+                if (busy || full) return;
+                const next = q.multiSelect ? (sel ? cur.filter(x => x !== o.label) : [...cur, o.label]) : [o.label];
+                setPicked(p => ({ ...p, [key]: next }));
+              };
               const hasInfo = !!(o.description || o.preview);
               return (
                 <span key={o.label} className={hasInfo ? "opt-chip has-info" : "opt-chip"}>
-                  <button type="button" className={sel ? "btn btn-primary opt-btn" : "btn opt-btn"} aria-pressed={sel} onClick={toggle}>{o.label}</button>
+                  <button type="button" disabled={busy || full} className={sel ? "btn btn-primary opt-btn" : "btn opt-btn"} aria-pressed={sel} onClick={toggle}>{o.label}</button>
                   {hasInfo && <button type="button" className="opt-info" aria-label={`说明 · ${o.label}`} onClick={() => setInfo({ q: q.question, label: o.label, description: o.description, preview: o.preview, multi: q.multiSelect, toggle, selected: sel })}>ⓘ</button>}
                 </span>
               );
             })}
           </div>
-        </div>
-      ))}
+          {decision.asynchronous && <input className="text-input" maxLength={500} disabled={busy} placeholder="自定义回答" value={q.options.some(o => o.label === cur[0]) ? "" : cur[0] ?? ""}
+            onChange={e => setPicked({ ...picked, [key]: e.target.value.trim() ? [e.target.value] : [] })}/>}
+          {decision.toolName === "request_user_input" && !q.multiSelect && !q.options.some(o => o.label === "None of the above") && (
+            <button type="button" className={cur.includes("None of the above") ? "btn btn-primary" : "btn"} disabled={busy}
+              onClick={() => setPicked({ ...picked, [key]: ["None of the above"] })}>以上都不是</button>
+          )}
+          {decision.toolName === "request_user_input" && <input className="text-input" maxLength={500} disabled={busy} placeholder="附加备注（可选）" value={notes[key] ?? ""}
+            onChange={e => setNotes({ ...notes, [key]: e.target.value })}/>}
+        </div>;
+      })}
       {info && <OptionInfo info={info} onClose={() => setInfo(null)} />}
       {decision.kind === "question" && (
-        <button type="button" className="btn btn-primary" disabled={busy || !decision.questions?.every((q) => (picked[q.question] ?? []).length > 0)}
-          onClick={() => void respond({ action: "answer", answers: picked })}>提交回答</button>
+        <button type="button" className="btn btn-primary" disabled={busy || !decision.questions?.every(q => (picked[q.id ?? q.question]?.length ?? 0) >= (q.minSelections ?? 1))}
+          onClick={() => void respond({ action: "answer", answers: picked, ...(Object.keys(notes).length ? { notes } : {}) })}>{busy ? "等待确认…" : "提交回答"}</button>
       )}
+      {decision.viaTerminal && <button type="button" className="btn" disabled={busy} onClick={onOpenTerminal}>改用终端回答</button>}
       {decision.kind === "plan" && (
         <>
           {decision.plan && <div className="md plan-md"><ReactMarkdown remarkPlugins={[remarkGfm]}>{decision.plan}</ReactMarkdown></div>}

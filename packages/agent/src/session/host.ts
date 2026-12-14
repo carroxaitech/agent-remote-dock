@@ -12,14 +12,15 @@ import { ConsoleMirror, initialPtySize, type MirrorStdout } from "./console-mirr
 import { InputHandler, keySequence } from "./input";
 import { DaemonLink } from "./daemon-link";
 import { startHookServer, type HookServerHandle } from "./hook-server";
-import { hookBase, newHookToken } from "./plugin";
+import { hookBase, markSessionRun, newHookToken, removeSessionRun } from "./plugin";
 import { spawnPty, type PtyProcess } from "./pty";
 import { sessionBaseEnv } from "./login-env";
+import { withAgentProxy } from "./agent-proxy";
 import { BlockStore } from "./block-store";
 import { ArtifactTracker } from "./artifacts";
 import { BlockEngine } from "./block-engine";
 import { DecisionManager } from "./decisions";
-import type { PromptRequest } from "./jsonl-reader";
+import { TerminalQuestions } from "./terminal-questions";
 import { ScreenModel } from "./screen-model";
 import { TerminalView, TRUST_PROMPT_RE, detectStartupDialog } from "./terminal-view";
 
@@ -43,7 +44,7 @@ export interface SessionArgs {
 export function parseSessionArgs(flags: Record<string, string | boolean>): SessionArgs | null {
   const hostId = typeof flags["host-id"] === "string" ? flags["host-id"] : "";
   const cwd = typeof flags.cwd === "string" ? flags.cwd : "";
-  if (!hostId || !cwd) return null;
+  if (!hostId || !cwd || /[\\/:\0]/.test(hostId) || /^\.{1,2}$/.test(hostId)) return null;
   const rawAgent = typeof flags.agent === "string" ? flags.agent.trim().toLowerCase() : "";
   const agent: AgentKind | undefined = parseAgentKind(rawAgent);
   const settingsPath = typeof flags.settings === "string" && flags.settings.trim() ? flags.settings.trim() : undefined;
@@ -145,10 +146,7 @@ export async function startSessionHost(args: SessionArgs & { home?: string }): P
       if (changed.length) linkRef?.sendArtifacts(changed, false, artifacts.all());
     },
   });
-  // 终端提问（不走 Hook 的内核经 Reader 记录触发）：处理器在 decisions 创建后赋值（回调晚于初始化执行）
-  let promptHandler: ((p: PromptRequest) => void) | null = null;
-  let promptSettledHandler: ((promptId: string) => void) | null = null;
-  const localDecisionByPromptId = new Map<string, string>();
+  let ptyRef: PtyProcess | null = null;
   const engine = new BlockEngine({
     cwd: args.cwd, store: blockStore, artifacts, doneMinSeconds: cfg.notify.doneMinSeconds,
     createTranscriptReader: (p) => adapter.createTranscriptReader(p),
@@ -156,8 +154,13 @@ export async function startSessionHost(args: SessionArgs & { home?: string }): P
     onBlocks: (blocks) => { linkRef?.sendOut("*", { type: "blocks", v: 1, sessionId: args.hostId, reset: false, blocks }); },
     onState: (st) => { linkRef?.sendOut("*", { type: "state", v: 1, sessionId: args.hostId, state: st }); sendSummaryThrottled(); },
     onPush: (kind) => { linkRef?.sendPush(kind); },
-    onUserInputPrompt: (p) => { promptHandler?.(p); },
-    onUserInputSettled: (pid) => { promptSettledHandler?.(pid); },
+    onUserInputPrompt: p => questions.open(p.promptId, {
+      kind: "question", toolName: p.asynchronous ? "request_user_input_async" : "request_user_input",
+      title: p.questions.length > 1 ? `${adapter.displayName} 提问（${p.questions.length} 题）` : `${adapter.displayName} 提问`,
+      inputPreview: p.questions.map(q => q.question).join("\n"), questions: p.questions, viaTerminal: true,
+      ...(p.asynchronous ? { asynchronous: true } : {}),
+    }),
+    onUserInputSettled: result => questions.settle(result),
     getPhoneTexts: () => [...(inputHandler?.phoneTexts ?? [])],
   });
   let decisionRespondHandler: ((decisionId: string, answer: import("@carroxdock/shared").DecisionAnswer) => { ok: boolean; code?: string }) | null = null;
@@ -175,56 +178,15 @@ export async function startSessionHost(args: SessionArgs & { home?: string }): P
   decisionSyncProvider = (browser) => { linkRef?.sendOut(browser, { type: "decision.pending", v: 1, sessionId: args.hostId, decisions: decisions.pendingDecisions() }); };
   permissionHandler = (body, signal) => decisions.handlePermissionRequest(body, signal);
   permissionAbortHandler = (body) => decisions.notifyAbort(body);
-  // 终端提问开卡（Reader 记录触发，PTY 驱动）：与 Hook 路径的 openLocalDecision 同构
-  promptHandler = (p) => {
-    const driver = adapter.driveLocalDecision;
-    if (!driver) return;
-    const decision = {
-      kind: "question" as const,
-      toolName: "request_user_input",
-      title: p.questions.length > 1 ? `${adapter.displayName} 提问（${p.questions.length} 题）` : `${adapter.displayName} 提问`,
-      inputPreview: p.questions.map((q) => q.question).join("\n"),
-      questions: p.questions,
-      viaTerminal: true,
+  const questions = new TerminalQuestions(decisions, engine, adapter, () => {
+    if (!ptyRef || !screenRef || inputHandler?.submitting) return null;
+    const term = screenRef;
+    return {
+      writePty: data => ptyRef?.write(data),
+      getScreenText: async () => { await term.flush(); return term.visibleText(); },
+      getApplicationCursorKeys: () => term.applicationCursorKeys,
     };
-    const decId = decisions.openLocal(decision, (answer) => {
-      if (answer.action !== "answer") return { ok: false, code: "invalid" };
-      const fullDecision = decisions.pendingDecisions().find((d) => d.decisionId === decId);
-      if (!fullDecision || !ptyRef) return { ok: false, code: "invalid" };
-      if (engine.state.phase === "waiting_decision") engine.setPhaseExternal("thinking");
-      void driver(fullDecision, answer, {
-        writePty: (data) => ptyRef?.write(data),
-        getScreenText: async () => {
-          try { await screenRef?.flush(); } catch { /* ignore */ }
-          return screenRef?.visibleText() ?? "";
-        },
-        getApplicationCursorKeys: () => screenRef?.applicationCursorKeys ?? false,
-      }).catch((err) => {
-        log("warn", "session", "driveLocalDecision failed", { error: String(err).slice(0, 120) });
-        engine.upsertExternal({
-          id: `n-q-fail-${Date.now()}`,
-          ts: Date.now(),
-          kind: "notice",
-          level: "warn",
-          text: "自动填写终端选项失败，请在电脑窗口或发送 /screen 手动操作",
-        });
-      });
-      return { ok: true };
-    });
-    localDecisionByPromptId.set(p.promptId, decId);
-    engine.setPhaseExternal("waiting_decision");
-  };
-  promptSettledHandler = (pid) => {
-    const decId = localDecisionByPromptId.get(pid);
-    if (!decId) return;
-    localDecisionByPromptId.delete(pid);
-    if (decisions.isLocalOpen(decId)) {
-      decisions.closeLocal(decId, "answered", "pc");
-    }
-    if (decisions.pendingCount === 0 && engine.state.phase === "waiting_decision") {
-      engine.setPhaseExternal("thinking");
-    }
-  };
+  });
   const defaultBrowserMsg = (from: string, msg: BrowserMsg): void => {
     if (msg.type === "block.full") {
       const full = blockStore.getFull(msg.blockId);
@@ -236,7 +198,9 @@ export async function startSessionHost(args: SessionArgs & { home?: string }): P
     if (msg.type === "decision.respond") {
       if (!decisionRespondHandler) { linkRef?.sendOut(from, { type: "ack", v: 1, reqId: msg.reqId, ok: false, code: "decision_closed" }); return; }
       const r = decisionRespondHandler(msg.decisionId, msg.answer);
-      linkRef?.sendOut(from, { type: "ack", v: 1, reqId: msg.reqId, ok: r.ok, ...(r.code ? { code: r.code } : {}) });
+      const pending = r.ok && questions.waitFor(msg.decisionId);
+      if (pending) void pending.then(result => linkRef?.sendOut(from, { type: "ack", v: 1, reqId: msg.reqId, ...result }));
+      else linkRef?.sendOut(from, { type: "ack", v: 1, reqId: msg.reqId, ...r });
       return;
     }
     if (msg.type === "terminal.open") { void terminalRef?.open(from, msg.cols, msg.rows); return; }
@@ -279,6 +243,7 @@ export async function startSessionHost(args: SessionArgs & { home?: string }): P
       }
       // 键盘面板"只输入不回车"：按键语义，不登记为手机提问，也不做电脑打字保护
       if (!submit) {
+        questions.cancelDrive();
         void inputHandler.handleText(msg.text, false).then(() => {
           linkRef?.sendOut(from, { type: "ack", v: 1, reqId: msg.reqId, ok: true });
         }).catch(() => linkRef?.sendOut(from, { type: "ack", v: 1, reqId: msg.reqId, ok: false, code: "invalid" }));
@@ -289,13 +254,18 @@ export async function startSessionHost(args: SessionArgs & { home?: string }): P
         linkRef?.sendOut(from, { type: "ack", v: 1, reqId: msg.reqId, ok: false, code: "pc_typing" });
         return;
       }
-      engine.notePhoneText(msg.text);
-      void inputHandler.handleText(msg.text).then(() => {
+      void inputHandler.handleText(msg.text, true, () => {
+        if (questions.driving || decisions.pendingDecisions().some(d => d.viaTerminal && !d.asynchronous) || (!msg.force && mirrorRef && Date.now() - mirrorRef.lastPcKeyAt < cfg.pcTypingGuardSeconds * 1000)) return false;
+        engine.notePhoneText(msg.text);
+        return true;
+      }).then(() => {
         linkRef?.sendOut(from, { type: "ack", v: 1, reqId: msg.reqId, ok: true });
       }).catch(() => linkRef?.sendOut(from, { type: "ack", v: 1, reqId: msg.reqId, ok: false, code: "invalid" }));
       return;
     }
     if (msg.type === "input.keys") {
+      const pressed = msg.keys.map(key => keySequence(key)).join("");
+      questions.noteManualInput(pressed, pressed.includes("\x18") ? screenRef?.visibleText() ?? "" : "");
       inputHandler.handleKeys(msg.keys);
       linkRef?.sendOut(from, { type: "ack", v: 1, reqId: msg.reqId, ok: true });
     }
@@ -360,9 +330,6 @@ export async function startSessionHost(args: SessionArgs & { home?: string }): P
     (screenReadyTimer as unknown as { unref?: () => void }).unref?.();
   };
 
-  const localDecisionByToolId = new Map<string, string>();
-  let ptyRef: PtyProcess | null = null;
-
   function summary(): SessionSummary {
     const st = engine.state;
     return {
@@ -397,64 +364,15 @@ export async function startSessionHost(args: SessionArgs & { home?: string }): P
         log("info", "session", "hook", { agent: adapter.kind, event: norm.event, sessionId: args.hostId });
         engine.handleEvent(norm.event, b, rec.receivedAt);
 
-        if (norm.openLocalDecision && adapter.driveLocalDecision) {
-          const { toolUseId, decision } = norm.openLocalDecision;
-          const driver = adapter.driveLocalDecision;
-          const decId = decisions.openLocal(decision, (answer) => {
-            if (answer.action !== "answer") return { ok: false, code: "invalid" };
-            const fullDecision = decisions.pendingDecisions().find((d) => d.decisionId === decId);
-            if (!fullDecision || !ptyRef) return { ok: false, code: "invalid" };
-            if (engine.state.phase === "waiting_decision") engine.setPhaseExternal("thinking");
-            void driver(fullDecision, answer, {
-              writePty: (data) => ptyRef?.write(data),
-              getScreenText: async () => {
-                try { await screenRef?.flush(); } catch { /* ignore */ }
-                return screenRef?.visibleText() ?? "";
-              },
-              getApplicationCursorKeys: () => screenRef?.applicationCursorKeys ?? false,
-            }).catch((err) => {
-              log("warn", "session", "driveLocalDecision failed", { error: String(err).slice(0, 120) });
-              engine.upsertExternal({
-                id: `n-q-fail-${Date.now()}`,
-                ts: Date.now(),
-                kind: "notice",
-                level: "warn",
-                text: "自动填写终端选项失败，请在电脑窗口或发送 /screen 手动操作",
-              });
-            });
-            return { ok: true };
-          });
-          localDecisionByToolId.set(toolUseId, decId);
-          engine.setPhaseExternal("waiting_decision");
-        }
-
-        if (norm.closeLocalDecisionToolId) {
-          const decId = localDecisionByToolId.get(norm.closeLocalDecisionToolId);
-          if (decId) {
-            localDecisionByToolId.delete(norm.closeLocalDecisionToolId);
-            if (decisions.isLocalOpen(decId)) {
-              decisions.closeLocal(decId, "answered", "pc");
-            }
-            if (decisions.pendingCount === 0 && engine.state.phase === "waiting_decision") {
-              engine.setPhaseExternal("thinking");
-            }
-          }
-        }
-
+        if (norm.openLocalDecision) questions.open(norm.openLocalDecision.toolUseId, norm.openLocalDecision.decision);
+        if (norm.closeLocalDecisionToolId) questions.settle({ promptId: norm.closeLocalDecisionToolId,
+          outcome: norm.event === "PostToolUse" ? "answered" : "cancelled" });
         if (norm.event === "PostToolUse" || norm.event === "PostToolUseFailure" || norm.event === "PermissionDenied") decisions.notifyToolEvent(norm.event, b);
         else if (norm.event === "UserPromptSubmit" || norm.event === "Stop" || norm.event === "SubagentStop") {
           decisions.notifySessionSignal(norm.event, b);
-          if (norm.event === "Stop" && (localDecisionByToolId.size > 0 || localDecisionByPromptId.size > 0)) {
-            for (const decId of localDecisionByToolId.values()) {
-              if (decisions.isLocalOpen(decId)) decisions.closeLocal(decId, "cancelled", "pc");
-            }
-            localDecisionByToolId.clear();
-            for (const decId of localDecisionByPromptId.values()) {
-              if (decisions.isLocalOpen(decId)) decisions.closeLocal(decId, "cancelled", "pc");
-            }
-            localDecisionByPromptId.clear();
-          }
+          if (norm.event === "Stop") questions.reset(true);
         }
+        if (norm.event === "SessionEnd") questions.reset();
         phase = engine.state.phase; since = engine.state.since;
         if (norm.event === "SessionStart") {
           link.sendSummary(summary());
@@ -478,24 +396,35 @@ export async function startSessionHost(args: SessionArgs & { home?: string }): P
       ...(args.envFile ? { envFile: args.envFile } : {}),
     }
     : undefined;
-  const prepared = adapter.prepareSession({
-    home,
-    sessionId: args.hostId,
-    cwd: args.cwd,
-    continueLast: args.continueLast,
-    config: cfg,
-    product,
-    hookPort: hooks.port,
-    hookToken,
-    hookBaseUrl: hookBase(hooks.port, hookToken),
-    baseEnv: sessionBaseEnv(process.env),
-    ...(overrides ? { overrides } : {}),
-  });
+  const prepared = (() => {
+    try {
+      markSessionRun(args.hostId, home);
+      return adapter.prepareSession({
+        home, sessionId: args.hostId, cwd: args.cwd, continueLast: args.continueLast,
+        config: cfg, product, hookPort: hooks.port, hookToken,
+        hookBaseUrl: hookBase(hooks.port, hookToken), baseEnv: sessionBaseEnv(process.env),
+        ...(overrides ? { overrides } : {}),
+      });
+    } catch (error) {
+      hooks.stop();
+      removeSessionRun(args.hostId, home);
+      throw error;
+    }
+  })();
   const stdout = process.stdout as unknown as MirrorStdout;
   const initSize = initialPtySize(
     typeof process.stdout.columns === "number" ? { cols: process.stdout.columns, rows: process.stdout.rows ?? 40 } : null,
   );
-  const pty: PtyProcess = spawnPty(prepared.argv, { cwd: args.cwd, env: prepared.env, cols: initSize.cols, rows: initSize.rows });
+  let pty: PtyProcess;
+  try {
+    const env = await withAgentProxy(prepared.env, prepared.clearProxyEnv ? { clearProxyEnv: true } : {});
+    pty = spawnPty(prepared.argv, { cwd: args.cwd, env, cols: initSize.cols, rows: initSize.rows });
+  } catch (error) {
+    hooks.stop();
+    prepared.cleanup();
+    removeSessionRun(args.hostId, home);
+    throw error;
+  }
   ptyRef = pty;
   const screen = new ScreenModel(initSize.cols, initSize.rows);
   screenRef = screen;
@@ -507,7 +436,7 @@ export async function startSessionHost(args: SessionArgs & { home?: string }): P
   const terminal = new TerminalView({
     sessionId: args.hostId, screen,
     send: (to, msg) => link.sendOut(to, msg),
-    writePty: (d) => pty.write(d as string),
+    writePty: (d) => { questions.cancelDrive(); pty.write(d as string); },
     resizePty: (c, r) => pty.resize(c, r),
     getWindowSize: () => (mirrorRef ? mirrorRef.windowSize : initSize),
     getLastPcKeyAt: () => (mirrorRef ? mirrorRef.lastPcKeyAt : 0),
@@ -580,7 +509,7 @@ export async function startSessionHost(args: SessionArgs & { home?: string }): P
     stdout,
     isNarrow: () => terminal.isNarrow,
     onExitNarrow: () => terminal.noteWindowResize(),
-    onPcKey: () => terminal.notePcKey(),
+    onPcKey: key => { questions.noteManualInput(key, key.includes("\x18") ? screen.visibleText() : ""); terminal.notePcKey(); },
     onOutput: (chunk) => {
       screen.push(chunk);
       scheduleScreenReady();
@@ -590,7 +519,12 @@ export async function startSessionHost(args: SessionArgs & { home?: string }): P
   mirrorRef = mirror;
   mirror.start();
   // 斜杠命令等只写 JSONL、不发 Stop 的场景：周期补读，避免命令块漏掉（E8 /model）
-  const jsonlPoll = setInterval(() => { try { engine.readJsonlNow(); } catch { /* ignore */ } }, 1000);
+  const jsonlPoll = setInterval(() => {
+    try {
+      engine.readJsonlNow();
+      questions.observePage(() => screen.visibleText());
+    } catch { /* 下次轮询重试 */ }
+  }, 1000);
   (jsonlPoll as unknown as { unref?: () => void }).unref?.();
   try { process.stdout.write(`\x1b]0;${adapter.shortLabel} · ${basename(args.cwd) || args.cwd}\x07`); } catch { /* ignore */ }
   link.connect();
@@ -619,13 +553,16 @@ export async function startSessionHost(args: SessionArgs & { home?: string }): P
     phase = "ended";
     try { terminalRef?.dispose(); } catch { /* ignore */ }
     try { screenRef?.dispose(); } catch { /* ignore */ }
+    questions.reset();
     try { decisions.dispose(); } catch { /* ignore */ }
     try { engine.dispose(); } catch { /* ignore */ }
     if (summaryTimer) { clearTimeout(summaryTimer); summaryTimer = null; }
     try { link.sendEnded(reason, reason === "exited" ? code : 0); } catch { /* ignore */ }
+    inputHandler?.dispose();
     try { mirror.stop(); } catch { /* ignore */ }
     try { hooks.stop(); } catch { /* ignore */ }
-    try { prepared.cleanup(); } catch { /* ignore */ }
+    try { prepared.cleanup(); } catch { /* 仍清理宿主标记 */ }
+    removeSessionRun(args.hostId, home);
     // 给守护进程一点时间收到 host.ended 再断开
     setTimeout(() => { try { link.close(); } catch { /* ignore */ } }, 50);
     log("info", "session", "ended", { agent: adapter.kind, sessionId: args.hostId, reason, code });
@@ -635,9 +572,10 @@ export async function startSessionHost(args: SessionArgs & { home?: string }): P
   function requestClose(): void {
     if (finishing || closeRequested) return;
     closeRequested = true;
+    inputHandler?.dispose();
+    questions.cancelDrive();
     try { pty.kill(); } catch { /* ignore */ }
-    // 子进程被结束时 pty onExit 触发 finish(0)；兜底定时器避免挂死
-    setTimeout(() => finish(0, "closed"), 3000);
+    // 只有 PTY 实际退出才广播 closed。超时由请求端提示未确认，不能伪造成功。
   }
 
   pty.onExit((code) => {

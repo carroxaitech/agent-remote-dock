@@ -54,6 +54,32 @@ function mkAssistant(id: string, markdown: string, seq: number): Block {
   return { id, seq, order: seq, ts: 1000 + seq, kind: "assistant", markdown, final: true };
 }
 
+test("失效回复不回退，关闭等待真实移除", async () => {
+  const home = tmpDir("ch-close-target");
+  dirs.push(home);
+  saveChannelsState(home, { bindings: { telegram: { chatId: "chat", userId: "owner", boundAt: 1000 } } });
+  const transport = new FakeTransport("telegram");
+  const sent: any[] = [];
+  const bridge = new ChannelBridge({ home, transport, deviceName: () => "PC", sendToDaemon: (_from, msg) => { sent.push(msg); } });
+  bridge.start();
+  bridge.deliver({ type: "snapshot", v: 1, device: { name: "PC", workDirs: [], allowAnyDir: false }, sessions: [mkSummary("one")] });
+  transport.emit({ kind: "text", chatId: "chat", userId: "owner", text: "/close", replyTo: "unknown" });
+  await Bun.sleep(20);
+  expect(sent.filter((m) => m.type === "session.close")).toHaveLength(0);
+  transport.emit({ kind: "text", chatId: "chat", userId: "owner", text: "/close" });
+  await Bun.sleep(20);
+  const close = sent.find((m) => m.type === "session.close");
+  expect(close.sessionId).toBe("one");
+  bridge.deliver({ type: "ack", v: 1, reqId: close.reqId, ok: true });
+  await Bun.sleep(20);
+  expect(transport.sent.some((s) => s.m.text.includes("已关闭会话"))).toBe(false);
+  bridge.deliver({ type: "session.removed", v: 1, sessionId: "one", reason: "closed" });
+  bridge.deliver({ type: "session.removed", v: 1, sessionId: "one", reason: "closed" });
+  await Bun.sleep(20);
+  expect(transport.sent.filter((s) => s.m.text.includes("已关闭会话"))).toHaveLength(1);
+  bridge.stop();
+});
+
 test("飞书非活跃（web/pc 来源）时最终回复与决策卡实时推送、工具进度不推、chat_entered 不重复补发", async () => {
   const home = tmpDir("ch-feishu-quiet");
   dirs.push(home);

@@ -89,7 +89,7 @@ export default function Home({ client }: { client: HubClient }) {
                 </span>
                 <span className="session-meta-row">
                   <span className={`badge ph-${s.state.phase}`}>{PHASE_LABEL[s.state.phase]}</span>
-                  {s.agent && <span className="badge">{s.agentLabel ?? (s.agent === "agy" ? "Antigravity" : s.agent === "muse" ? "Muse" : "Claude Code")}</span>}
+                  {s.agent && <span className="badge">{s.agentLabel ?? (s.agent === "agy" ? "Antigravity" : s.agent === "muse" ? "Muse" : s.agent === "claude" ? "Claude Code" : s.agent)}</span>}
                   <span className="muted">{formatDuration(now - s.startedAt)}</span>
                   {s.model && <span className="muted">· {s.model}</span>}
                   {pending > 0 && <span className="badge badge-decision">{pending} 待处理</span>}

@@ -78,7 +78,7 @@ export async function openPaired(page: Page): Promise<string> {
   await page.goto(url, { waitUntil: "domcontentloaded" });
   await expect(page.getByRole("heading", { name: "Carrox Dock" })).toBeVisible({ timeout: 15000 });
   await waitFor(page, (s) => s.deviceOnline === true, 30000, "device online");
-  await expect(page.getByText("● 在线")).toBeVisible({ timeout: 5000 });
+  await expect(page.locator(".home-status.online")).toBeVisible({ timeout: 5000 });
   return url;
 }
 

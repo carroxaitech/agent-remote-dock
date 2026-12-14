@@ -36,7 +36,7 @@ export function helpText(): string {
     "  hub          远程 Hub 与设备配置（status | set --url ... --token ... --name ... --launcher ...）",
     "  channel      飞书 / Telegram 通道管理（status | set-feishu | set-telegram | disable | bind-code | unbind）",
     "  pair         显示/轮换配对链接（pair [--qr] [--rotate]）",
-    "  open         打开会话（open --cwd <dir> [--agent claude|agy] [--continue]）",
+    "  open         打开会话（open --cwd <dir> [--agent claude|agy|muse] [--continue]）",
     "  sessions     查看当前活动会话列表（sessions [--json]）",
     "  daemon       常驻守护进程（daemon | daemon stop | daemon restart）",
     "  autostart    开机自启管理（autostart on|off|status）",

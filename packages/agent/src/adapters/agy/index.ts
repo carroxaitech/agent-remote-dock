@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
+import { setAgentEnv } from "../../session/agent-proxy";
 import type { DockConfig } from "../../config";
 import type { AdapterPrepareContext, AgentAdapter, DirectLaunchContext, NormalizedHookResult, PreparedLaunch, TrustSelectionStep } from "../types";
 import { buildAgyQuestionDecision, driveAgyQuestionDecision } from "./agy-decisions";
@@ -101,9 +102,9 @@ export function createAgyAdapter(): AgentAdapter {
       });
 
       const env: Record<string, string> = {};
-      for (const [k, v] of Object.entries(ctx.baseEnv)) if (v !== undefined) env[k] = v;
+      for (const [k, v] of Object.entries(ctx.baseEnv)) if (v !== undefined) setAgentEnv(env, k, v);
       for (const k of AGY_NESTED_ENV) delete env[k];
-      Object.assign(env, ctx.config.env);
+      for (const [k, v] of Object.entries(ctx.config.env)) setAgentEnv(env, k, v);
       if (ctx.overrides?.envFile && existsSync(ctx.overrides.envFile)) {
         const text = readFileSync(ctx.overrides.envFile, "utf8").replace(/^\uFEFF/, "");
         for (const raw of text.split(/\r?\n/)) {
@@ -114,7 +115,7 @@ export function createAgyAdapter(): AgentAdapter {
           const k = line.slice(0, eq).trim();
           let v = line.slice(eq + 1).trim();
           if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) v = v.slice(1, -1);
-          if (k) env[k] = v;
+          if (k) setAgentEnv(env, k, v);
         }
       }
 

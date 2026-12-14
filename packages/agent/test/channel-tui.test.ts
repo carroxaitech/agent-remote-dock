@@ -385,7 +385,10 @@ describe("ChannelBridge 通用 TUI 斜杠命令卡片", () => {
     h.clickBtn(menu.msg, "关闭", menu.id);
     await Bun.sleep(40);
     expect(h.toDaemon.find((m) => m.type === "session.close")?.sessionId).toBe("s1");
-    expect(h.tr.sent.some((s) => s.msg.text.includes("已关闭会话"))).toBe(true);
+    expect(h.tr.sent.some((s) => s.msg.text.includes("已关闭会话"))).toBe(false);
+    h.bridge.deliver({ type: "session.removed", v: 1, sessionId: "s1", reason: "closed" });
+    await Bun.sleep(20);
+    expect(h.tr.sent.filter((s) => s.msg.text.includes("已关闭会话"))).toHaveLength(1);
 
     // 文本 /close 同样生效；removed 后再发只提示无会话、不重发 close
     const h2 = setup("Ready\n❯ ");

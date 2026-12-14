@@ -81,7 +81,7 @@ export function outcomeForAnswer(answer: DecisionAnswer): { outcome: DecisionOut
 /** 宿主自己发起的选择（不经过 PermissionRequest hook），例如信任目录提示（P17-S8） */
 interface LocalPending {
   decision: Decision;
-  onAnswer: (answer: DecisionAnswer) => { ok: boolean; code?: string };
+  onAnswer: (answer: DecisionAnswer) => { ok: boolean; code?: string; awaitSettlement?: boolean };
   closed: boolean;
 }
 
@@ -172,9 +172,10 @@ export class DecisionManager {
   respond(decisionId: string, answer: DecisionAnswer): { ok: boolean; code?: string } {
     const l = this.local.get(decisionId);
     if (l) {
-      let r: { ok: boolean; code?: string };
+      let r: ReturnType<LocalPending["onAnswer"]>;
       try { r = l.onAnswer(answer); } catch { r = { ok: false, code: "invalid" }; }
       if (!r.ok) return r;
+      if (r.awaitSettlement) return { ok: true };
       this.closeLocal(decisionId, outcomeForAnswer(answer).outcome, "phone");
       return { ok: true };
     }

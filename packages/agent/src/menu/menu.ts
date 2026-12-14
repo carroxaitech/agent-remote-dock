@@ -166,7 +166,7 @@ export async function runMenu(deps: MenuDeps = {}): Promise<number> {
 
   const openSession = (h: string, cwd: string, continueLast: boolean, agent?: AgentKind) =>
     (!remoteMode && !deps.openSession)
-      ? Promise.resolve(openLocalDirect(h, cfg, { cwd, continueLast, ...(agent ? { agent } : {}) }))
+      ? openLocalDirect(h, cfg, { cwd, continueLast, ...(agent ? { agent } : {}) })
       : (deps.openSession ?? defaultOpen)(h, cwd, continueLast, agent);
   for (;;) {
     let raw: string | null;

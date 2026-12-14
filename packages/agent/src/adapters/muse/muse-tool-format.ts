@@ -58,7 +58,7 @@ export function formatMuseTool(nameRaw: unknown, inputRaw: unknown, cwd?: string
     }
     if (name === "edit_file") {
       const p = filePathOf(input);
-      const before = str(input.old_string) ?? str(input.oldString) ?? str(input.target) ?? str(input.old) ?? str(input.search) ?? "";
+      const before = str(input.find) ?? str(input.old_string) ?? str(input.oldString) ?? str(input.target) ?? str(input.old) ?? str(input.search) ?? "";
       const after = str(input.new_string) ?? str(input.newString) ?? str(input.replacement) ?? str(input.new) ?? str(input.replace) ?? "";
       return {
         category: "file",
@@ -88,7 +88,7 @@ export function formatMuseTool(nameRaw: unknown, inputRaw: unknown, cwd?: string
       const first = isRec(qs[0]) ? str(qs[0].question) : str(input.question);
       return { category: "other", title: first ? `提问：${trunc(first, 60)}${qs.length > 1 ? `（共 ${qs.length} 题）` : ""}` : "提问", inputPreview };
     }
-    if (name === "send_file" || name.endsWith("__send_file")) {
+    if (name === "send_file" || name.endsWith("__send_file") || name === "mcp__cdock.send_file") {
       return formatClaudeTool("send_file", input, cwd);
     }
     if (name.startsWith("mcp__") || name.includes("__")) {

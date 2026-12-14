@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { setAgentEnv } from "../../session/agent-proxy";
 import { join } from "node:path";
 import { CLAUDE_INSTALL_HINT, ClaudeNotFoundError, resolveClaude } from "../../claude-path";
 import type { DockConfig } from "../../config";
@@ -51,9 +52,10 @@ export function buildClaudeArgs(opts: {
 /** 删除嵌套启动变量后合并 config.env */
 export function buildClaudeEnv(base: Record<string, string | undefined>, configEnv: Record<string, string>): Record<string, string> {
   const env: Record<string, string> = {};
-  for (const [k, v] of Object.entries(base)) if (v !== undefined) env[k] = v;
+  for (const [k, v] of Object.entries(base)) if (v !== undefined) setAgentEnv(env, k, v);
   for (const k of CLAUDE_NESTED_ENV) delete env[k];
-  return { ...env, ...configEnv };
+  for (const [k, v] of Object.entries(configEnv)) setAgentEnv(env, k, v);
+  return env;
 }
 
 export const claudeAdapter: AgentAdapter = {
@@ -161,13 +163,14 @@ export const claudeAdapter: AgentAdapter = {
         const k = line.slice(0, eq).trim();
         let v = line.slice(eq + 1).trim();
         if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) v = v.slice(1, -1);
-        if (k) env[k] = v;
+        if (k) setAgentEnv(env, k, v);
       }
     }
     return {
       argv,
       env,
       nativeSessionId: claudeSessionNew,
+      ...(profile?.clearProxyEnv ? { clearProxyEnv: true } : {}),
       cleanup: () => removeSessionRun(ctx.sessionId, ctx.home),
     };
   },

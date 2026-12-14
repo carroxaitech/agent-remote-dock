@@ -236,7 +236,7 @@ export default function FileDrawer({ sessionId, client, onClose, onAttachPath }:
             <div className="file-list">
               {artifacts.length === 0 && (
                 <p className="muted" style={{ padding: "12px 4px" }}>
-                  本会话暂未捕获到产出文件。Claude 使用 Write/Edit 或输出生成路径后会自动出现在这里（含关联项目与其他外部文件夹产物）。
+                  本会话暂未捕获到产出文件。Agent 写入、编辑文件或输出生成路径后会自动出现在这里（含关联项目与其他外部文件夹产物）。
                 </p>
               )}
               {artifacts.map((a) => (
@@ -350,7 +350,7 @@ export default function FileDrawer({ sessionId, client, onClose, onAttachPath }:
                           <button type="button" className="btn mini-action" onClick={() => {
                             onAttachPath({ path: ent.path, name: ent.name, size: ent.size, mime: ent.mime || "application/octet-stream" });
                             onClose();
-                          }}>发给 Claude</button>
+                          }}>发给 Agent</button>
                         )}
                         <button type="button" className="btn btn-primary mini-action" disabled={!!busyText}
                           onClick={() => void doDirectDownload(ent.path, ent.name)}>下载</button>

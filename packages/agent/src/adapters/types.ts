@@ -38,6 +38,8 @@ export interface PreparedLaunch {
   argv: string[];
   env: Record<string, string>;
   nativeSessionId?: string;
+  /** 已按产品策略清理继承的代理；禁止公共启动层再次自动注入。 */
+  clearProxyEnv?: boolean;
   cleanup: () => void;
 }
 
@@ -69,7 +71,18 @@ export interface NormalizedHookResult {
   closeLocalDecisionToolId?: string;
 }
 
+export type QuestionAnswer = Extract<DecisionAnswer, { action: "answer" }>;
+export interface QuestionStep {
+  questions: NonNullable<Decision["questions"]>;
+  index: number;
+  /** 已经在终端确认换页的答案，用于最终复核。 */
+  previous: QuestionAnswer;
+  /** 已发本页提交键，允许迟到的下一页补确认。 */
+  submitted: () => void;
+}
+
 export interface DecisionPtyContext {
+  step?: QuestionStep;
   writePty: (data: string) => void;
   getScreenText: () => Promise<string>;
   getApplicationCursorKeys: () => boolean;
@@ -112,6 +125,12 @@ export interface AgentAdapter {
     answer: DecisionAnswer,
     ctx: DecisionPtyContext,
   ) => Promise<{ ok: boolean; error?: string }>;
+
+  /** 支持逐题驱动的内核：仅把识别出的当前页同步到卡片，未知界面返回 undefined。 */
+  questionPage?: (screen: string, questions: QuestionStep["questions"]) => number | undefined;
+
+  /** 内核提供真实回答时，校验最终落定内容，不能把电脑抢答归给远端。 */
+  matchesSettlement?: (questions: NonNullable<Decision["questions"]>, answer: Extract<DecisionAnswer, { action: "answer" }>, actual: unknown[]) => boolean;
 
   /** 工具调用人类可读格式化 */
   formatTool(name: unknown, input: unknown, cwd?: string): ToolFormat;

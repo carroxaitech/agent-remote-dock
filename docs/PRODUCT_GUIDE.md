@@ -57,6 +57,8 @@ my-product/
 }
 ```
 
+> **构建 Muse Code 专属产品**：将 `agent` 设为 `muse`，省略 `profile`，使用官方登录。启动时启用 `--yolo`，仅用于受信任的工作区。
+
 > **构建 Antigravity (`agy`) 专属产品**：只需将 `"agent"` 设为 `"agy"` 并**省略 `profile` 字段**，即可自动跳过 API Key/模板校验，直接复用用户本机的 `agy` 官方登录态。
 
 ## 双轨独立自更新

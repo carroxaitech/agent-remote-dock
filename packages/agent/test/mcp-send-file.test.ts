@@ -26,6 +26,7 @@ class MockImTransport implements ChatTransport {
   readonly maxRecvFileBytes = 50 * 1024 * 1024;
   sentFiles: Array<{ chatId: string; filePath: string; name?: string; caption?: string }> = [];
   sentMsgs: Array<{ chatId: string; text: string }> = [];
+  failFiles = false;
   private seq = 0;
 
   constructor(name: "feishu" | "telegram", maxSendFileBytes = 30 * 1024 * 1024) {
@@ -42,7 +43,7 @@ class MockImTransport implements ChatTransport {
   async ackButton(): Promise<void> { /* no-op */ }
   async sendFile(chatId: string, filePath: string, opts?: { name?: string; caption?: string }): Promise<string | null> {
     this.sentFiles.push({ chatId, filePath, ...(opts?.name ? { name: opts.name } : {}), ...(opts?.caption ? { caption: opts.caption } : {}) });
-    return `file-${++this.seq}`;
+    return this.failFiles ? null : `file-${++this.seq}`;
   }
 }
 
@@ -237,4 +238,21 @@ test("守护进程 POST /local/file-send：按会话来源智能路由（飞书/
   expect(rBlock.results[0]?.error).toContain("禁止发送");
   expect(feishu.sentFiles).toHaveLength(2);
   expect(telegram.sentFiles).toHaveLength(1);
+
+  // 真实 MCP stdio 经隔离守护进程投递，聊天传输只使用假对象。
+  feishu.failFiles = true;
+  const main = join(import.meta.dir, "..", "src", "main.ts");
+  const call = (target: string, paths = [oldPdf]) => JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "send_file", arguments: { paths, target } } });
+  const proc = Bun.spawn([process.execPath, main, "mcp-bridge", "--session-id", sid, "--home", home], {
+    stdin: new TextEncoder().encode([call("feishu"), call("all"), call("web", [oldPdf, cfgPath]), call("web")].join("\n") + "\n"),
+    stdout: "pipe", stderr: "pipe",
+  });
+  const output = await new Response(proc.stdout).text();
+  expect(await proc.exited).toBe(0);
+  const replies = output.trim().split(/\r?\n/).map((line) => JSON.parse(line) as { result: { isError: boolean; content: Array<{ text: string }> } });
+  expect(replies.map((r) => r.result.isError)).toEqual([true, true, true, false]);
+  expect(replies[0]?.result.content[0]?.text).toContain("已加入手机网页文件列表");
+  expect(replies[0]?.result.content[0]?.text).toContain("飞书发送未成功");
+  expect(replies[1]?.result.content[0]?.text).toContain("已直接发送到Telegram");
+  expect(replies[2]?.result.content[0]?.text).toContain("禁止发送");
 });

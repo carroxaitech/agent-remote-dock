@@ -17,7 +17,7 @@ import { dirname, join, resolve } from "node:path";
 import type { PtyProcess } from "./pty";
 import { runHidden } from "../proc";
 
-const STILL_RUNNING_TIMEOUT = 0x102; // WAIT_TIMEOUT
+const WAIT_OBJECT_0 = 0; // 仅此状态确认进程已退出
 const EXTENDED_STARTUPINFO_PRESENT = 0x00080000;
 const CREATE_UNICODE_ENVIRONMENT = 0x00000400;
 const STARTF_USESTDHANDLES = 0x00000100;
@@ -194,7 +194,7 @@ export function spawnConpty(cmd: string[], opts: { cwd: string; env: Record<stri
     }
     if (eof) closeOut();
     // 进程是否结束（WaitForSingleObject 0 = 已结束）
-    if (!procExitedAt && k.WaitForSingleObject(hProcess, 0) !== STILL_RUNNING_TIMEOUT) {
+    if (!procExitedAt && k.WaitForSingleObject(hProcess, 0) === WAIT_OBJECT_0) {
       procExitedAt = Date.now();
       exitCode = k.GetExitCodeProcess(hProcess, ptr(code32)) ? code32[0]! : 1;
     }

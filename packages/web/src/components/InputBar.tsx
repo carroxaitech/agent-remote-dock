@@ -190,10 +190,10 @@ export default function InputBar({ sessionId, client, onSlashCommand, externalAt
           if (files.length) startUploads(files);
         }} />
       <div className="input-row">
-        <button type="button" className="btn attach-btn" aria-label="上传图片或文件" title="上传图片/文件给 Claude"
+        <button type="button" className="btn attach-btn" aria-label="上传图片或文件" title="上传图片/文件给 Agent"
           disabled={!state.deviceOnline} onClick={() => fileInputRef.current?.click()}>📎</button>
         <textarea ref={ref} className="input-text" rows={1} value={text}
-          placeholder={readyFiles.length > 0 ? "输入处理要求（留空则让 Claude 自动分析）…" : "输入指令，或 /命令…"}
+          placeholder={readyFiles.length > 0 ? "输入处理要求（留空则让 Agent 自动分析）…" : "输入指令，或 /命令…"}
           enterKeyHint="send"
           onPaste={(e) => {
             const pastedFiles = Array.from(e.clipboardData?.files ?? []);
