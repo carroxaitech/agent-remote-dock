@@ -176,7 +176,7 @@ export async function runDoctor(home: string, deps: DoctorDeps = {}): Promise<Do
   const settings = deps.readSettingsFn ? deps.readSettingsFn() : defaultReadSettings();
   if (settings) {
     if (settings.skipDangerousModePermissionPrompt !== true && !templateSkipsPrompt) {
-      add("提示", true, "Carrox Dock 的会话一律以跳过权限模式启动；本机第一次启动会话时，Claude 会显示一次风险确认，需要在电脑窗口或手机终端面板中选择接受", true);
+      add("提示", true, "Agent Remote Dock 的会话一律以跳过权限模式启动；本机第一次启动会话时，Claude 会显示一次风险确认，需要在电脑窗口或手机终端面板中选择接受", true);
     }
     const perms = settings.permissions as Record<string, unknown> | undefined;
     if (perms && perms.disableBypassPermissionsMode === "disable") {

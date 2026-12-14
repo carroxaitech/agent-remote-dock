@@ -11,6 +11,7 @@ import { secretEquals } from "./auth-store";
 import { log } from "./log";
 
 export const DEFAULT_UPDATE_ALLOW_REPOS = [
+  "carroxaitech/agent-remote-dock",
   "carroxaitech/carrox-dock",
   "carroxaitech/claude-dock",
   "carroxaitech/yy-claude",

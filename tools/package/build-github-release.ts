@@ -1,6 +1,6 @@
 /**
- * 构建 carrox-dock 公开 GitHub Release 资产与 latest.json（不含任何私密令牌或个人域名）。
- * 用法：bun tools/package/build-github-release.ts [--repo carroxaitech/carrox-dock] [--out <dir>] [--notes "..."]
+ * 构建 agent-remote-dock 公开 GitHub Release 资产与 latest.json（不含任何私密令牌或个人域名）。
+ * 用法：bun tools/package/build-github-release.ts [--repo carroxaitech/agent-remote-dock] [--out <dir>] [--notes "..."]
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
@@ -26,9 +26,9 @@ function walkFiles(dir: string, base = dir): string[] {
 }
 
 async function main(): Promise<void> {
-  const repo = argVal("--repo", "carroxaitech/carrox-dock");
+  const repo = argVal("--repo", "carroxaitech/agent-remote-dock");
   const tag = `v${APP_VERSION}`;
-  const notes = argVal("--notes", `Carrox Dock ${tag}`);
+  const notes = argVal("--notes", `Agent Remote Dock ${tag}`);
   const required = process.argv.includes("--required");
   const minVersion = argVal("--min-version", "").trim();
   const outDir = resolve(argVal("--out", join(ROOT, "tmp", `gh-release-core-${APP_VERSION}`)));
@@ -59,14 +59,14 @@ async function main(): Promise<void> {
   };
 
   // Asset 1: 纯核心包（供各产品壳子独立拉取 / 自更新）
-  const coreName = `carrox-dock-core-${tag}-win-x64.zip`;
+  const coreName = `agent-remote-dock-core-${tag}-win-x64.zip`;
   const coreZipBytes = zipSync(coreFiles, { level: 6 });
   writeFileSync(join(outDir, coreName), coreZipBytes);
 
   // Asset 2 & 3: 通用客户端标准包 & -wt 便携终端包（仅含 config.json.example 模板，零私密配置）
   const startBat = te.encode([
     "@echo off",
-    "title Carrox Dock",
+    "title Agent Remote Dock",
     "\"%~dp0cdock.exe\" menu",
     "exit /b %errorlevel%",
     "",
@@ -74,13 +74,13 @@ async function main(): Promise<void> {
   const stopBat = te.encode([
     "@echo off",
     "chcp 65001 >nul",
-    "title Carrox Dock - 停止后台服务",
+    "title Agent Remote Dock - 停止后台服务",
     "if not exist \"%~dp0cdock.exe\" (",
     "  echo 未找到 cdock.exe，请确认在程序目录中运行。",
     "  pause",
     "  exit /b 1",
     ")",
-    "echo 正在停止 Carrox Dock 后台守护进程...",
+    "echo 正在停止 Agent Remote Dock 后台守护进程...",
     "\"%~dp0cdock.exe\" daemon stop",
     "echo.",
     "echo 后台服务已停止，现在可以安全移动或删除本目录。",
@@ -102,7 +102,7 @@ async function main(): Promise<void> {
     updateMirror: "",
   }, null, 2) + "\n");
   const readmePath = join(SRC, "README.md");
-  const readmeBytes = existsSync(readmePath) ? new Uint8Array(readFileSync(readmePath)) : te.encode("# Carrox Dock\n");
+  const readmeBytes = existsSync(readmePath) ? new Uint8Array(readFileSync(readmePath)) : te.encode("# Agent Remote Dock\n");
 
   const stdFiles: Record<string, Uint8Array> = {
     ...coreFiles,
@@ -111,7 +111,7 @@ async function main(): Promise<void> {
     "config.json.example": configExample,
     "README.md": readmeBytes,
   };
-  const stdName = `carrox-dock-${tag}-win-x64.zip`;
+  const stdName = `agent-remote-dock-${tag}-win-x64.zip`;
   const stdZipBytes = zipSync(stdFiles, { level: 6 });
   writeFileSync(join(outDir, stdName), stdZipBytes);
 
@@ -123,7 +123,7 @@ async function main(): Promise<void> {
     wtFiles[`terminal/${rel}`] = new Uint8Array(readFileSync(join(term.dir, rel)));
   }
   wtFiles["terminal/.portable"] = new Uint8Array();
-  const wtName = `carrox-dock-${tag}-win-x64-wt.zip`;
+  const wtName = `agent-remote-dock-${tag}-win-x64-wt.zip`;
   const wtZipBytes = zipSync(wtFiles, { level: 6 });
   writeFileSync(join(outDir, wtName), wtZipBytes);
 
@@ -148,7 +148,7 @@ async function main(): Promise<void> {
   for (const rel of walkFiles(join(SRC, "deploy"))) {
     hubFiles[`deploy/${rel}`] = new Uint8Array(readFileSync(join(SRC, "deploy", rel)));
   }
-  const hubName = `carrox-dock-hub-${tag}-linux-x64.zip`;
+  const hubName = `agent-remote-dock-hub-${tag}-linux-x64.zip`;
   const hubZipBytes = zipSync(hubFiles, { level: 6 });
   writeFileSync(join(outDir, hubName), hubZipBytes);
 
@@ -170,7 +170,7 @@ async function main(): Promise<void> {
   if (existsSync(agentServicePath)) {
     linuxAgentFiles["deploy/cdock-agent.service"] = new Uint8Array(readFileSync(agentServicePath));
   }
-  const linuxAgentName = `carrox-dock-agent-${tag}-linux-x64.zip`;
+  const linuxAgentName = `agent-remote-dock-agent-${tag}-linux-x64.zip`;
   const linuxAgentZipBytes = zipSync(linuxAgentFiles, { level: 6 });
   writeFileSync(join(outDir, linuxAgentName), linuxAgentZipBytes);
 

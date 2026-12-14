@@ -12,7 +12,7 @@ test("E1 配对登录与刷新保持", async ({ page }) => {
   expect(page.url()).not.toContain("#t=");
   await shot(page, "E1-home");
   await page.reload({ waitUntil: "domcontentloaded" });
-  await expect(page.getByRole("heading", { name: "Carrox Dock" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Agent Remote Dock" })).toBeVisible();
   await waitFor(page, (s) => s.deviceOnline, 20000, "online after reload");
   await expect(page.getByText("请通过电脑上的配对链接")).toHaveCount(0);
 });

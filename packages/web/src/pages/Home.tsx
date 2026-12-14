@@ -57,7 +57,7 @@ export default function Home({ client }: { client: HubClient }) {
       <header className="home-head">
         <div className="home-head-row">
           <div className="home-brand">
-            <h1 className="home-title">Carrox Dock</h1>
+            <h1 className="home-title">Agent Remote Dock</h1>
             <span className={state.deviceOnline ? "home-status online" : "home-status muted"}>
               {state.deviceOnline ? "● " : "○ "}
               {state.device?.name ?? "我的电脑"}

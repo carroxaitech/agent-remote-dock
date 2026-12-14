@@ -48,7 +48,7 @@ test("插件文件落盘、结束清理与孤儿清理", () => {
   const p = createSessionPlugin({ sessionId: "sess-1", home: h, hookBase: "http://127.0.0.1:9/hook/t", selfCmd: ["exe"] });
   expect(p.dir).toBe(pluginDir("sess-1", h));
   const pj = JSON.parse(readFileSync(p.pluginJsonPath, "utf8")) as Record<string, unknown>;
-  expect(pj).toEqual({ name: "carrox-dock-bridge", version: "1.0.0", description: "Carrox Dock session bridge (temporary, this session only)" });
+  expect(pj).toEqual({ name: "carrox-dock-bridge", version: "1.0.0", description: "Agent Remote Dock session bridge (temporary, this session only)" });
   const hj = JSON.parse(readFileSync(p.hooksJsonPath, "utf8")) as { hooks: Record<string, unknown> };
   expect(Object.keys(hj.hooks)).toHaveLength(15);
   // 另一个活动会话目录不应被孤儿清理删除

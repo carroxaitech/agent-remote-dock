@@ -55,7 +55,7 @@ export function buildSystemdUnit(selfCmd: string[], home: string): string {
   const pathEnv = process.env.PATH || "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
   return [
     "[Unit]",
-    "Description=Carrox Dock Agent Daemon",
+    "Description=Agent Remote Dock Agent Daemon",
     "After=network-online.target",
     "Wants=network-online.target",
     "",

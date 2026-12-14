@@ -74,8 +74,8 @@ export function markIndex(entries: Entry[], last: string): number {
 /** 标题区（首行显示产品名与核心双版本号 + 端点/模型/手机状态行） */
 export function headerLines(lp: LoadedProduct, url: string, model: string, phone: string, updateBanner = ""): string[] {
   const titleLine = lp.product.version
-    ? `${lp.product.name} v${lp.product.version}  carrox-dock v${APP_VERSION}`
-    : `${lp.product.name}  carrox-dock v${APP_VERSION}`;
+    ? `${lp.product.name} v${lp.product.version}  agent-remote-dock v${APP_VERSION}`
+    : `${lp.product.name}  agent-remote-dock v${APP_VERSION}`;
   return [
     color(C.cyan, titleLine),
     `  端点: ${url}`,
@@ -202,8 +202,8 @@ async function launchLoop(home: string, lp: LoadedProduct, io: LaunchIO, deps: L
   const setConsoleTitle = () => {
     if (deps.io || !process.stdout.isTTY) return;
     const winTitle = lp.product.version
-      ? `${lp.product.windowTitle || lp.product.name} v${lp.product.version}  carrox-dock v${APP_VERSION}`
-      : `${lp.product.windowTitle || lp.product.name}  carrox-dock v${APP_VERSION}`;
+      ? `${lp.product.windowTitle || lp.product.name} v${lp.product.version}  agent-remote-dock v${APP_VERSION}`
+      : `${lp.product.windowTitle || lp.product.name}  agent-remote-dock v${APP_VERSION}`;
     process.stdout.write(`\x1b]0;${winTitle}\x07`);
   };
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-REPO="${CARROXDOCK_REPO:-carroxaitech/carrox-dock}"
+REPO="${CARROXDOCK_REPO:-carroxaitech/agent-remote-dock}"
 MIRROR="${CARROXDOCK_MIRROR:-}"
 RUN_USER="${CARROXDOCK_USER:-cdock}"
 
@@ -113,7 +113,7 @@ else
     PATH_LINE="export PATH=\"${BIN_DIR}:\$PATH\""
     for rc in "$HOME/.bashrc" "$HOME/.profile"; do
       if [ -f "$rc" ] && ! grep -Fq "$BIN_DIR" "$rc"; then
-        printf '\n# Carrox Dock\n%s\n' "$PATH_LINE" >>"$rc"
+        printf '\n# Agent Remote Dock\n%s\n' "$PATH_LINE" >>"$rc"
       fi
     done
     echo "[cdock] Added ${BIN_DIR} to PATH in ~/.bashrc / ~/.profile (run 'source ~/.bashrc' to activate in current shell)."

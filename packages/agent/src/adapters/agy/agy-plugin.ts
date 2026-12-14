@@ -78,7 +78,7 @@ export function ensureAgyPlugin(opts: {
     {
       name: AGY_PLUGIN_NAME,
       version: APP_VERSION,
-      description: "Carrox Dock remote control bridge (env-gated, zero overhead outside Carrox Dock)",
+      description: "Agent Remote Dock remote control bridge (env-gated, zero overhead outside Agent Remote Dock)",
     },
     null,
     2,

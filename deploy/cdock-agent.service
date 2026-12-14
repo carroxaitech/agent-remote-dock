@@ -1,5 +1,5 @@
 [Unit]
-Description=Carrox Dock Agent Daemon (Linux)
+Description=Agent Remote Dock Agent Daemon (Linux)
 After=network-online.target
 Wants=network-online.target
 

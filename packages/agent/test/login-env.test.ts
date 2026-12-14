@@ -8,7 +8,7 @@ test("P18-S7：环境块解析跳过驱动器当前目录项", () => {
   expect(parseEnvBlock("=C:=C:\\x\0Path=C:\\w\0A=1=2\0\0")).toEqual({ Path: "C:\\w", A: "1=2" });
 });
 
-test("P18-S7：会话环境以登录环境为底，只补回终端身份、Carrox Dock、代理与会话变量；NO_COLOR 等注入变量不传给 claude", () => {
+test("P18-S7：会话环境以登录环境为底，只补回终端身份、Agent Remote Dock、代理与会话变量；NO_COLOR 等注入变量不传给 claude", () => {
   setLoginEnvProvider(() => ({ Path: "C:\\login", USERPROFILE: "C:\\Users\\u", TEMP: "C:\\t", https_proxy: "old" }));
   const proc = {
     PATH: "C:\\agent;C:\\login", NO_COLOR: "1", AI_AGENT: "x", DISABLE_AUTOUPDATER: "1", GIT_TERMINAL_PROMPT: "0", GIT_EDITOR: "true",

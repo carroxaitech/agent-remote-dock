@@ -1,6 +1,6 @@
-# 基于 Carrox Dock 核心构建自定义产品
+# 基于 Agent Remote Dock 核心构建自定义产品
 
-Carrox Dock 支持「核心程序 + 产品配置」分离。当可执行文件上一级目录存在 `product.json` 时，自动进入产品模式（运行数据隔离到 `<产品目录>/data/`），无需修改核心源码。
+Agent Remote Dock 支持「核心程序 + 产品配置」分离。当可执行文件上一级目录存在 `product.json` 时，自动进入产品模式（运行数据隔离到 `<产品目录>/data/`），无需修改核心源码。
 
 典型示例见 [yy-claude](https://github.com/carroxaitech/yy-claude)。
 
@@ -47,7 +47,7 @@ my-product/
     "defaultEntryLabel": "Agent 默认（不指定路径）"
   },
   "update": {
-    "coreRepo": "carroxaitech/carrox-dock",
+    "coreRepo": "carroxaitech/agent-remote-dock",
     "productRepo": "your-org/my-product",
     "coreVersionRange": "^2.0.0"
   },
@@ -65,7 +65,7 @@ my-product/
 
 配置了 `update` 后，使用者在启动菜单按 `u` 或执行 `<exeName> update` 即可分别更新：
 
-- **更新核心引擎**（`--core`）：从 `coreRepo` 的 `releases/latest/download/latest.json` 拉取 `carrox-dock-core-*-win-x64.zip`，校验 SHA-256 后热替换 `core/`。
+- **更新核心引擎**（`--core`）：从 `coreRepo` 的 `releases/latest/download/latest.json` 拉取 `agent-remote-dock-core-*-win-x64.zip`，校验 SHA-256 后热替换 `core/`。
 - **更新产品配置**（`--product`）：从 `productRepo` 的 `latest.json` 拉取轻量配置包 `*-config-*.zip`，校验 SHA-256 后更新模板、`product.json` 与文档。
 
 以下用户文件在更新时强制跳过，永不覆盖：`profiles/*.cfg`、`data/config.json`、`data/state/`、`launcher.config.ini`、`core/terminal/`。

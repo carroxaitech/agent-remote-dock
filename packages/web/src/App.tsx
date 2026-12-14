@@ -69,7 +69,7 @@ export default function App() {
   if (!auth) {
     return (
       <main className="shell shell-center">
-        <h1>Carrox Dock</h1>
+        <h1>Agent Remote Dock</h1>
         <p>请通过电脑上的配对链接（扫码）打开本页。</p>
         <p className="muted">版本 {APP_VERSION}</p>
       </main>
@@ -78,7 +78,7 @@ export default function App() {
   if (state.authError) {
     return (
       <main className="shell shell-center">
-        <h1>Carrox Dock</h1>
+        <h1>Agent Remote Dock</h1>
         <p>配对信息失效，请重新扫码。</p>
         <p className="muted">原因：{state.authError}</p>
         {/* P18-S11：先试重新连接（保留配对）；确认失效再清除重扫 */}

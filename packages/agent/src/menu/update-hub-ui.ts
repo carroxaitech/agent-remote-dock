@@ -1,6 +1,6 @@
 /**
  * 启动菜单扩展交互（v1.3.0）：
- * - [h] 远程服务配置：设置或修改 Carrox Dock Hub 地址与设备令牌（不手改 JSON）；
+ * - [h] 远程服务配置：设置或修改 Agent Remote Dock Hub 地址与设备令牌（不手改 JSON）；
  * - [u] 检查与执行更新：支持核心引擎（carrox-dock）与产品配件（如 yy-claude）独立或一并更新。
  */
 import { isHubConfigured, loadConfig, loadRawConfig, saveConfig } from "../config";
@@ -16,7 +16,7 @@ export interface UpdateActionResult {
 export async function runHubSetup(home: string, ui: SetupUI): Promise<void> {
   const cfg = loadConfig(home);
   const raw = loadRawConfig(home);
-  ui.print("  远程服务（Carrox Dock Hub：用于手机浏览器远程操控与文件收发）");
+  ui.print("  远程服务（Agent Remote Dock Hub：用于手机浏览器远程操控与文件收发）");
   ui.print(`  当前状态：${isHubConfigured(cfg) ? `已配置（${cfg.hubUrl}）` : "未配置（仅本地启动，配置后支持手机远程）"}`);
   ui.print("  [1] 设置 Hub 地址与设备令牌   [2] 设置更新镜像前缀（国内加速，可选）   [回车] 返回");
   const pick = ((await ui.readLine("  请选择: ")) ?? "").trim();

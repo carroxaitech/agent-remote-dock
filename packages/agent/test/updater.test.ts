@@ -36,7 +36,7 @@ function setupProductDir(): { root: string; home: string } {
     hubUrl: "wss://dock.example.com/agent",
     profile: { dir: "profiles", template: "templates/claudecode.tpl.json", defaultModel: "yy-claude", clearProxyEnv: true, keyLabel: "API Key" },
     workDirs: { ini: "launcher.config.ini", defaultEntryLabel: "Agent 默认" },
-    update: { coreRepo: "carroxaitech/carrox-dock", productRepo: "carroxaitech/yy-claude" },
+    update: { coreRepo: "carroxaitech/agent-remote-dock", productRepo: "carroxaitech/yy-claude" },
     launcher: { closeAfterOpen: true },
   }, null, 2), "utf8");
   writeFileSync(join(root, "core", "yy-agent.exe"), "OLD-EXE-BINARY", "utf8");
@@ -55,7 +55,7 @@ test("版本号比较、镜像拼接与受保护路径过滤", () => {
   expect(compareVersions("v1.3.0", "1.3.0")).toBe(0);
   expect(compareVersions("1.2.9", "1.3.0")).toBe(-1);
   expect(applyMirror("https://github.com/a/b", "https://ghfast.top")).toBe("https://ghfast.top/https://github.com/a/b");
-  expect(latestManifestUrl("carroxaitech/carrox-dock")).toBe("https://github.com/carroxaitech/carrox-dock/releases/latest/download/latest.json");
+  expect(latestManifestUrl("carroxaitech/agent-remote-dock")).toBe("https://github.com/carroxaitech/agent-remote-dock/releases/latest/download/latest.json");
 
   // 用户实际配置文件必须受保护
   expect(isProtectedUserPath("profiles/yy-claude.cfg")).toBe(true);
@@ -119,7 +119,7 @@ test("双轨自更新：独立检查核心与产品、SHA-256 校验拦截、热
     "product.json": te.encode(JSON.stringify({
       schema: 1, id: "yy-agent", name: "yy-claude", version: "1.3.2", exeName: "yy-agent.exe", windowTitle: "yy-claude",
       hubUrl: "wss://dock.example.com/agent",
-      update: { coreRepo: "carroxaitech/carrox-dock", productRepo: "carroxaitech/yy-claude" },
+      update: { coreRepo: "carroxaitech/agent-remote-dock", productRepo: "carroxaitech/yy-claude" },
     })),
     "templates/claudecode.tpl.json": te.encode("{\"model\":\"new-1.3.2\"}"),
     "profiles/yy-claude.cfg.example": te.encode("url = https://api.example.com\nkey =\n"),
@@ -131,7 +131,7 @@ test("双轨自更新：独立检查核心与产品、SHA-256 校验拦截、热
 
   const coreManifest = {
     schema: 1, kind: "core", version: "9.1.0",
-    assets: { core: { name: "carrox-dock-core-v9.1.0-win-x64.zip", url: "https://dl.test/core.zip", size: newCoreZip.byteLength, sha256: sha(newCoreZip) } },
+    assets: { core: { name: "agent-remote-dock-core-v9.1.0-win-x64.zip", url: "https://dl.test/core.zip", size: newCoreZip.byteLength, sha256: sha(newCoreZip) } },
   };
   const prodManifest = {
     schema: 1, kind: "product", version: "1.3.2",
@@ -140,7 +140,7 @@ test("双轨自更新：独立检查核心与产品、SHA-256 校验拦截、热
 
   const mockFetch = (async (url: string | URL | Request) => {
     const u = String(url);
-    if (u.includes("carrox-dock/releases/latest/download/latest.json")) return Response.json(coreManifest);
+    if (u.includes("agent-remote-dock/releases/latest/download/latest.json")) return Response.json(coreManifest);
     if (u.includes("yy-claude/releases/latest/download/latest.json")) return Response.json(prodManifest);
     if (u === "https://dl.test/core.zip") return new Response(newCoreZip);
     if (u === "https://dl.test/prod.zip") return new Response(newProdZip);
@@ -212,8 +212,8 @@ test("已配 Hub 时优先经 Hub /updates/ 携带 Bearer 令牌拉取，Hub 不
     version: "9.5.0",
     assets: {
       core: {
-        name: "carrox-dock-core-v9.5.0-win-x64.zip",
-        url: "https://github.com/carroxaitech/carrox-dock/releases/download/v9.5.0/carrox-dock-core-v9.5.0-win-x64.zip",
+        name: "agent-remote-dock-core-v9.5.0-win-x64.zip",
+        url: "https://github.com/carroxaitech/agent-remote-dock/releases/download/v9.5.0/agent-remote-dock-core-v9.5.0-win-x64.zip",
         size: coreZip.byteLength,
         sha256: sha(coreZip),
       },
@@ -227,10 +227,10 @@ test("已配 Hub 时优先经 Hub /updates/ 携带 Bearer 令牌拉取，Hub 不
     const hdrs = (init?.headers ?? {}) as Record<string, string>;
     calls.push({ url: u, auth: hdrs.authorization });
     // core 经 Hub 中转成功
-    if (u === "https://my-hub.test/updates/carroxaitech/carrox-dock/latest.json" && hdrs.authorization === "Bearer tok-real-1234567890abcdef") {
+    if (u === "https://my-hub.test/updates/carroxaitech/agent-remote-dock/latest.json" && hdrs.authorization === "Bearer tok-real-1234567890abcdef") {
       return Response.json(coreManifest);
     }
-    if (u === "https://my-hub.test/updates/carroxaitech/carrox-dock/download/v9.5.0/carrox-dock-core-v9.5.0-win-x64.zip" && hdrs.authorization === "Bearer tok-real-1234567890abcdef") {
+    if (u === "https://my-hub.test/updates/carroxaitech/agent-remote-dock/download/v9.5.0/agent-remote-dock-core-v9.5.0-win-x64.zip" && hdrs.authorization === "Bearer tok-real-1234567890abcdef") {
       return new Response(coreZip);
     }
     // product 模拟旧 Hub 返回 404 → 自动回退直连 GitHub
@@ -247,7 +247,7 @@ test("已配 Hub 时优先经 Hub /updates/ 携带 Bearer 令牌拉取，Hub 不
   expect(check.core.hasUpdate).toBe(true);
   expect(check.core.via).toBe("hub");
   expect(check.product?.via).toBe("github");
-  expect(calls.some((c) => c.url.startsWith("https://my-hub.test/updates/carroxaitech/carrox-dock/latest.json") && c.auth === "Bearer tok-real-1234567890abcdef")).toBe(true);
+  expect(calls.some((c) => c.url.startsWith("https://my-hub.test/updates/carroxaitech/agent-remote-dock/latest.json") && c.auth === "Bearer tok-real-1234567890abcdef")).toBe(true);
 
   const res = await applyCoreUpdate(home, "9.5.0", check.core.asset!, {
     fetchFn: mockFetch,
@@ -255,5 +255,5 @@ test("已配 Hub 时优先经 Hub /updates/ 携带 Bearer 令牌拉取，Hub 不
     startDaemonFn: async () => undefined,
   });
   expect(res.updatedFiles).toContain("yy-agent.exe");
-  expect(calls.some((c) => c.url.includes("/updates/carroxaitech/carrox-dock/download/v9.5.0/"))).toBe(true);
+  expect(calls.some((c) => c.url.includes("/updates/carroxaitech/agent-remote-dock/download/v9.5.0/"))).toBe(true);
 });

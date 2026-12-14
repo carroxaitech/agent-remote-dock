@@ -15,7 +15,7 @@ import { APP_VERSION } from "../../packages/agent/src/main-shared";
 
 const SRC = resolve(import.meta.dir, "..", "..");
 const ROOT = resolve(SRC, "..");
-const NAME = `carrox-dock-${APP_VERSION}-win-x64`;
+const NAME = `agent-remote-dock-${APP_VERSION}-win-x64`;
 const AGENT_ZIP = join(ROOT, "release", `${NAME}.zip`);
 const AGENT_WT_ZIP = join(ROOT, "release", `${NAME}-wt.zip`);
 const HUB_ZIP = join(ROOT, "release", `cdock-hub-${APP_VERSION}-linux-x64.zip`);

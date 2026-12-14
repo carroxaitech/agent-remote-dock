@@ -13,7 +13,7 @@ import { homeDir } from "./paths";
 export interface McpBridgeDeps {
   home: string;
   sessionId: string;
-  /** 当作为 agy 全局插件启动但未处于 Carrox Dock 会话时为 true：不暴露工具，零干扰独立使用 */
+  /** 当作为 agy 全局插件启动但未处于 Agent Remote Dock 会话时为 true：不暴露工具，零干扰独立使用 */
   disabled?: boolean;
   sendFile?: (req: { sessionId: string; paths: string[]; target: FileSendTarget; note?: string }) => Promise<FileSendResponse>;
 }

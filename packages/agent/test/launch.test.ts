@@ -73,7 +73,7 @@ test("P19-S5 默认高亮上次目录：标题四行、★、回车打开并保�
   const r = await run(f, [ENTER]);
   expect(r.code).toBe(0);
   expect(r.calls.ensure).toBe(1);
-  expect(r.out).toContain(`yy-agent-launcher  carrox-dock v${APP_VERSION}\n  端点: https://newapi.example.test\n  默认模型: yy-claude\n  手机: Hub 已连接 · 开机自启 关`);
+  expect(r.out).toContain(`yy-agent-launcher  agent-remote-dock v${APP_VERSION}\n  端点: https://newapi.example.test\n  默认模型: yy-claude\n  手机: Hub 已连接 · 开机自启 关`);
   expect(r.out).toContain("请选择工作目录   (↑/↓ 回车；或数字回车；0/Esc 退出)");
   expect(r.out).toContain(`> [3] ★ ${b}`);
   expect(r.out).toContain("[1]   Agent 默认（不指定路径）");
@@ -241,7 +241,7 @@ test("v1.3.10 双版本号展示、[u] 更新核心原地重载，以及方案 A
   prod.name = "yy-claude";
   prod.version = "1.3.0";
   prod.exeName = "yy-agent.exe";
-  prod.update = { coreRepo: "carroxaitech/carrox-dock", productRepo: "carroxaitech/yy-claude" };
+  prod.update = { coreRepo: "carroxaitech/agent-remote-dock", productRepo: "carroxaitech/yy-claude" };
   writeFileSync(prodPath, JSON.stringify(prod, null, 2), "utf8");
   mkdirSync(join(root, "core"), { recursive: true });
   writeFileSync(join(root, "core", "yy-agent.exe"), "OLD-BIN", "utf8");
@@ -250,10 +250,10 @@ test("v1.3.10 双版本号展示、[u] 更新核心原地重载，以及方案 A
   const coreSha = createHash("sha256").update(coreZip).digest("hex");
   const mockFetch = (async (url: string | URL | Request) => {
     const u = String(url);
-    if (u.includes("carrox-dock/releases/latest/download/latest.json")) {
+    if (u.includes("agent-remote-dock/releases/latest/download/latest.json")) {
       return Response.json({
         schema: 1, kind: "core", version: "9.9.9",
-        assets: { core: { name: "carrox-dock-core-v9.9.9-win-x64.zip", url: "https://dl.test/core999.zip", size: coreZip.byteLength, sha256: coreSha } },
+        assets: { core: { name: "agent-remote-dock-core-v9.9.9-win-x64.zip", url: "https://dl.test/core999.zip", size: coreZip.byteLength, sha256: coreSha } },
       });
     }
     if (u.includes("yy-claude/releases/latest/download/latest.json")) {
@@ -271,7 +271,7 @@ test("v1.3.10 双版本号展示、[u] 更新核心原地重载，以及方案 A
     relaunchFn: () => { relaunches++; return 0; },
   });
   expect(r1.code).toBe(0);
-  expect(r1.out).toContain(`yy-claude v1.3.0  carrox-dock v${APP_VERSION}`);
+  expect(r1.out).toContain(`yy-claude v1.3.0  agent-remote-dock v${APP_VERSION}`);
   expect(r1.out).toContain("发现新版本（核心 9.9.9），按 [u] 更新");
   expect(relaunches).toBe(1);
   expect(readFileSync(join(root, "core", "yy-agent.exe"), "utf8")).toBe("NEW-BIN-9.9.9");
@@ -280,10 +280,10 @@ test("v1.3.10 双版本号展示、[u] 更新核心原地重载，以及方案 A
   writeFileSync(join(root, "core", "yy-agent.exe"), "OLD-BIN-2", "utf8");
   const reqFetch = (async (url: string | URL | Request) => {
     const u = String(url);
-    if (u.includes("carrox-dock/releases/latest/download/latest.json")) {
+    if (u.includes("agent-remote-dock/releases/latest/download/latest.json")) {
       return Response.json({
         schema: 1, kind: "core", version: "9.9.9", minVersion: "9.0.0",
-        assets: { core: { name: "carrox-dock-core-v9.9.9-win-x64.zip", url: "https://dl.test/core999.zip", size: coreZip.byteLength, sha256: coreSha } },
+        assets: { core: { name: "agent-remote-dock-core-v9.9.9-win-x64.zip", url: "https://dl.test/core999.zip", size: coreZip.byteLength, sha256: coreSha } },
       });
     }
     if (u.includes("yy-claude/releases/latest/download/latest.json")) {

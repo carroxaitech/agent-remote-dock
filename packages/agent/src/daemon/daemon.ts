@@ -34,7 +34,7 @@ export type DaemonHandle = {
 } | { alreadyRunning: true; home: string };
 
 export function deviceName(cfg: DockConfig): string {
-  return cfg.deviceName || process.env.COMPUTERNAME || hostname() || "Carrox Dock";
+  return cfg.deviceName || process.env.COMPUTERNAME || hostname() || "Agent Remote Dock";
 }
 
 /** 热加载判据：config.json 的修改时间；产品模式再加 product.json 与 ini（P19-S2） */
@@ -331,7 +331,7 @@ export async function runDaemonForeground(home?: string): Promise<number> {
   for (const k of allNestedEnvKeys()) delete process.env[k];
   let requestStop: () => void = () => {};
   const handle = await startDaemon({ home: h, onStopRequest: () => requestStop() });
-  if (handle.alreadyRunning) { console.log("Carrox Dock daemon 已在运行"); return 0; }
+  if (handle.alreadyRunning) { console.log("Agent Remote Dock daemon 已在运行"); return 0; }
   await new Promise<void>((resolve) => {
     const done = () => { handle.stop(); resolve(); };
     requestStop = done;

@@ -1,4 +1,4 @@
-/* Carrox Dock Service Worker：应用外壳 cache-first + Web Push */
+/* Agent Remote Dock Service Worker：应用外壳 cache-first + Web Push */
 const CACHE = "carrox-dock-shell-v2";
 const SHELL = ["/", "/index.html", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png"];
 
@@ -41,7 +41,7 @@ self.addEventListener("fetch", (e) => {
   );
 });
 self.addEventListener("push", (e) => {
-  let data = { title: "Carrox Dock", body: "Claude 需要你确认", tag: undefined, url: "/" };
+  let data = { title: "Agent Remote Dock", body: "Claude 需要你确认", tag: undefined, url: "/" };
   try { if (e.data) data = { ...data, ...e.data.json() }; } catch { /* 非 JSON 载荷用默认文案 */ }
   e.waitUntil(self.registration.showNotification(data.title, { body: data.body, tag: data.tag, icon: "/icons/icon-192.png" }));
 });

@@ -3,8 +3,8 @@
  * bun tools/package/build-agent.ts [--hub-url URL] [--device-token TOKEN]
  *
  * P18-S16：一次构建输出两个包到 release/（只放这两个 zip）：
- *   carrox-dock-<版本>-win-x64.zip      不带终端
- *   carrox-dock-<版本>-win-x64-wt.zip   带 Windows Terminal Preview 便携版（terminal\，便携模式）
+ *   agent-remote-dock-<版本>-win-x64.zip      不带终端
+ *   agent-remote-dock-<版本>-win-x64-wt.zip   带 Windows Terminal Preview 便携版（terminal\，便携模式）
  * 解包目录放在 tmp/package/ 下（不同步）。不再生成 .sha256 文件，哈希打印在控制台。
  */
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -15,7 +15,7 @@ import { fetchConpty } from "./fetch-conpty";
 import { fetchTerminal } from "./fetch-terminal";
 import { compileAgent, guideBytes, noticeText, ROOT, sha256File } from "./shared";
 
-const NAME = `carrox-dock-${APP_VERSION}-win-x64`;
+const NAME = `agent-remote-dock-${APP_VERSION}-win-x64`;
 /** 解包目录（验收脚本 real.ts / prod-smoke.ts 从这里取 cdock.exe；本文件导入即执行，不要被其他模块导入） */
 const OUT_DIR = join(ROOT, "tmp", "package", NAME);
 const ZIP = join(ROOT, "release", `${NAME}.zip`);

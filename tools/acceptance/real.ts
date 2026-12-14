@@ -18,7 +18,7 @@ const OUT = join(ACCEPT_ROOT, `run-${Date.now()}`);
 const HOME = join(OUT, "home");
 const WS = join(OUT, "ws");
 const REPORT = join(ACCEPT_ROOT, "report.json");
-const EXE = join(ROOT, "tmp", "package", `carrox-dock-${APP_VERSION}-win-x64`, "cdock.exe"); // P18-S16：解包目录移到 tmp/package
+const EXE = join(ROOT, "tmp", "package", `agent-remote-dock-${APP_VERSION}-win-x64`, "cdock.exe"); // P18-S16：解包目录移到 tmp/package
 const ASK = 'Use the AskUserQuestion tool to ask me one question "Pick a color" with options "Red" and "Blue". After I answer, reply with exactly: cd-ask-<answer>';
 const DEVICE_TOKEN = `accept-${randomBytes(16).toString("hex")}`;
 

@@ -119,7 +119,7 @@ export function createAgyAdapter(): AgentAdapter {
         }
       }
 
-      // 会话级门控环境变量：只有 Carrox Dock 托管启动的 agy 子进程才会激活 hook 与 send_file MCP
+      // 会话级门控环境变量：只有 Agent Remote Dock 托管启动的 agy 子进程才会激活 hook 与 send_file MCP
       env.CARROXDOCK_HOOK_URL = ctx.hookBaseUrl;
       env.CARROXDOCK_HOOK_TOKEN = ctx.hookToken;
       env.CARROXDOCK_SESSION_ID = ctx.sessionId;

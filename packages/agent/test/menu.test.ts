@@ -49,7 +49,7 @@ test("P11-S4 menu：假 IO 驱动打开会话与退出", async () => {
     qrTextFn: async () => "QR",
   });
   expect(code).toBe(0);
-  expect(printed.join("\n")).toContain(`Carrox Dock ${APP_VERSION}`);
+  expect(printed.join("\n")).toContain(`Agent Remote Dock ${APP_VERSION}`);
   expect(printed.join("\n")).toContain("访问链接：");
   expect(opened).toEqual([{ cwd: workDir, cont: false, agent: "agy" }]);
   expect(printed.some((l) => l.includes("已切换当前内核为：Antigravity (agy)"))).toBe(true);

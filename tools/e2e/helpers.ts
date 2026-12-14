@@ -76,7 +76,7 @@ export async function openPaired(page: Page): Promise<string> {
   // 清掉上一用例残留的 localStorage，避免旧 token
   await page.goto("about:blank");
   await page.goto(url, { waitUntil: "domcontentloaded" });
-  await expect(page.getByRole("heading", { name: "Carrox Dock" })).toBeVisible({ timeout: 15000 });
+  await expect(page.getByRole("heading", { name: "Agent Remote Dock" })).toBeVisible({ timeout: 15000 });
   await waitFor(page, (s) => s.deviceOnline === true, 30000, "device online");
   await expect(page.locator(".home-status.online")).toBeVisible({ timeout: 5000 });
   return url;

@@ -1,6 +1,6 @@
 /**
  * 产品模式（P19-S2，REQUIREMENTS R10 / D15）：核心程序的上一级目录有 product.json 时按产品运行。
- * 产品目录结构见 BLUEPRINT P19 公共约定；没有 product.json 时保持通用 Carrox Dock 包的行为。
+ * 产品目录结构见 BLUEPRINT P19 公共约定；没有 product.json 时保持通用 Agent Remote Dock 包的行为。
  */
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
@@ -48,7 +48,7 @@ const WorkDirsSchema = z.object({
   defaultEntryLabel: z.string().min(1).default("Agent 默认（不指定路径）"),
 }).loose();
 const UpdateSchema = z.object({
-  coreRepo: z.string().default("carroxaitech/carrox-dock"),
+  coreRepo: z.string().default("carroxaitech/agent-remote-dock"),
   productRepo: z.string().default(""),
   coreVersionRange: z.string().default(""),
   mirror: z.string().default(""),

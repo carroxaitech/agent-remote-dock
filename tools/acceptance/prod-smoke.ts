@@ -11,7 +11,7 @@ import { connectPhone } from "./phone-client";
 const SRC = resolve(import.meta.dir, "..", "..");
 const ROOT = resolve(SRC, "..");
 const ENV_FILE = process.env.CARROXDOCK_DEPLOY_ENV || join(ROOT, "tmp", "deploy-hub.env");
-const EXE = join(ROOT, "tmp", "package", `carrox-dock-${APP_VERSION}-win-x64`, "cdock.exe"); // P18-S16：解包目录移到 tmp/package
+const EXE = join(ROOT, "tmp", "package", `agent-remote-dock-${APP_VERSION}-win-x64`, "cdock.exe"); // P18-S16：解包目录移到 tmp/package
 const OUT = join(ROOT, "tmp", "prod-smoke", `run-${Date.now()}`);
 const HOME = join(OUT, "home");
 const WS = join(OUT, "ws");

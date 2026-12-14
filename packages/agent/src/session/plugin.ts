@@ -44,7 +44,7 @@ export function buildHooksJson(base: string, selfCmd: string[] = selfCommand()):
 export const PLUGIN_JSON = {
   name: "carrox-dock-bridge",
   version: "1.0.0",
-  description: "Carrox Dock session bridge (temporary, this session only)",
+  description: "Agent Remote Dock session bridge (temporary, this session only)",
 } as const;
 
 export interface SessionPlugin { dir: string; pluginJsonPath: string; hooksJsonPath: string }

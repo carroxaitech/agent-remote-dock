@@ -1,5 +1,5 @@
 /**
- * 多 Agent 核心适配器接口（Carrox Dock v2.0）：
+ * 多 Agent 核心适配器接口（Agent Remote Dock v2.0）：
  * 所有底层 Agent（Claude Code / Antigravity CLI `agy` / 未来扩展引擎）的差异均收敛在此契约内，
  * 上层控制端（Web PWA / 飞书 / Telegram / 守护进程）只消费统一协议与 capabilities。
  */

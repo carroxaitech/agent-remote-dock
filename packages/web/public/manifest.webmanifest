@@ -1,6 +1,6 @@
 {
-  "name": "Carrox Dock",
-  "short_name": "Carrox Dock",
+  "name": "Agent Remote Dock",
+  "short_name": "Agent Remote Dock",
   "display": "standalone",
   "start_url": "/",
   "scope": "/",

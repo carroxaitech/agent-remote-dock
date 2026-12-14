@@ -17,7 +17,7 @@ import { APP_VERSION } from "./main-shared";
 import { isCompiled } from "./paths";
 import { loadProduct, type LoadedProduct } from "./product";
 
-export const DEFAULT_CORE_REPO = "carroxaitech/carrox-dock";
+export const DEFAULT_CORE_REPO = "carroxaitech/agent-remote-dock";
 
 export interface ReleaseAssetInfo {
   name: string;

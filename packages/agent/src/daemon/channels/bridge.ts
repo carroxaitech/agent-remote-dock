@@ -820,7 +820,7 @@ export class ChannelBridge {
   }
   private helpText(): string {
     return [
-      `${this.o.productName ?? "Carrox Dock"} · ${this.o.deviceName()}`,
+      `${this.o.productName ?? "Agent Remote Dock"} · ${this.o.deviceName()}`,
       "/list   查看并切换会话",
       "/new    在常用目录新建会话（可加 muse、agy 或 claude 指定内核）",
       "/files  查看并拉取产出文件（简写 /f）",

@@ -21,7 +21,7 @@ test("P12-S3：iOS 主屏幕提示判定", () => {
 
 test("P12-S3：manifest 与 sw 内容契约（S4 在浏览器中验可达）", () => {
   const m = JSON.parse(readFileSync(join(PUBLIC, "manifest.webmanifest"), "utf8")) as { name: string; display: string; start_url: string; icons: Array<{ sizes: string }> };
-  expect(m.name).toBe("Carrox Dock");
+  expect(m.name).toBe("Agent Remote Dock");
   expect(m.display).toBe("standalone");
   expect(m.start_url).toBe("/");
   expect(m.icons.map((i) => i.sizes)).toEqual(["192x192", "512x512"]);

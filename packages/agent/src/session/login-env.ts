@@ -6,7 +6,7 @@
  * claude 因 NO_COLOR 完全不输出颜色、不自动更新、git 无法弹出凭据输入。
  *
  * 做法：用 Windows 的 CreateEnvironmentBlock（按注册表中的系统/用户变量生成，与登录时一致）作为底，
- * 只从当前进程补回：终端身份变量（WT_SESSION 等，由实际所在的终端设置）、Carrox Dock 自身变量（CARROXDOCK_*、FAKE_* 测试用）、
+ * 只从当前进程补回：终端身份变量（WT_SESSION 等，由实际所在的终端设置）、Agent Remote Dock 自身变量（CARROXDOCK_*、FAKE_* 测试用）、
  * 代理变量（常在启动菜单的终端里临时设置）、少数登录会话变量；最后叠加 config.json 的 env。
  * 失败时退回"当前进程环境去掉已知的代理工具注入变量"。
  */

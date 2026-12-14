@@ -1,8 +1,8 @@
-# Carrox Dock
+# Agent Remote Dock
 
 多内核 AI Agent 远程扩展坞：将本机（Windows PC）或云端（Linux VPS）运行的 **Claude Code**、**Antigravity CLI (`agy`)** 与 **Muse Code (`muse`)** 会话安全延伸到**手机浏览器（PWA）**、**飞书**和**Telegram**。
 
-- **多内核适配器架构（v2.1）**：底层通过 `AgentAdapter` 统一驱动 **Claude Code**、**Antigravity CLI (`agy`)** 与 **Muse Code (`muse`)**，同一台设备可混跑多个不同内核的会话；独立在终端运行 `agy` 时插件按环境变量完全静默，零干扰。
+- **多内核适配器架构（v3.0）**：底层通过 `AgentAdapter` 统一驱动 **Claude Code**、**Antigravity CLI (`agy`)** 与 **Muse Code (`muse`)**，同一台设备可混跑多个不同内核的会话；独立在终端运行 `agy` 时插件按环境变量完全静默，零干扰。（原 `carrox-dock`，v3.0 起正式更名，与 2.x 完全兼容）
 - **端到端加密（E2EE）**：手机浏览器与宿主设备全程 AES-256-GCM 加密，自托管 Hub 仅转发密文，密钥仅保留在配对链接片段中。
 - **双端并行与双向抢答**：电脑/SSH 终端与手机端同时可见可操作，权限确认、提问卡片（Claude Hook、agy 与 Muse 终端驱动）可在远端操作。Muse 等待日志确认，未确认时请检查终端。计划审批仅适用于支持该能力的内核。
 - **双向文件与主动发文件**：手机网页支持 50 MiB 分片收发、多文件 ZIP 打包、在线 Markdown/代码/图片预览；会话内置 `send_file` MCP 工具，按提问来源自动回发文件到飞书 / Telegram / 网页。
@@ -56,10 +56,10 @@
 
 ### Windows PC（x64）
 
-从 [Releases](https://github.com/carroxaitech/carrox-dock/releases/latest) 免登录下载：
+从 [Releases](https://github.com/carroxaitech/agent-remote-dock/releases/latest) 免登录下载：
 
-- `carrox-dock-v*-win-x64.zip`：标准版
-- `carrox-dock-v*-win-x64-wt.zip`：自带 Windows Terminal Preview 便携版
+- `agent-remote-dock-v*-win-x64.zip`：标准版
+- `agent-remote-dock-v*-win-x64-wt.zip`：自带 Windows Terminal Preview 便携版
 
 1. 解压后双击 `start.bat` 自动初始化 `config.json`（不覆盖已有配置）。
 2. 在菜单按 `h` 配置自托管 Hub 地址与设备令牌，按 `a` 添加工作目录，按 `q` 扫码配对手机浏览器，按 `m` 绑定飞书/Telegram，按 `u` 检查更新。
@@ -77,7 +77,7 @@
 在已安装 Claude Code 或 Antigravity CLI 的 Linux VPS 上执行一行安装：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/carroxaitech/carrox-dock/main/install-linux.sh | bash
+curl -fsSL https://raw.githubusercontent.com/carroxaitech/agent-remote-dock/main/install-linux.sh | bash
 ```
 
 > 安装脚本会自动注册全局命令 `/usr/local/bin/cdock`：
@@ -110,7 +110,7 @@ curl -fsSL https://raw.githubusercontent.com/carroxaitech/carrox-dock/main/insta
 bun install
 bun run typecheck
 bun run build:web
-bun tools/package/build-github-release.ts --repo carroxaitech/carrox-dock
+bun tools/package/build-github-release.ts --repo carroxaitech/agent-remote-dock
 ```
 
 ## License

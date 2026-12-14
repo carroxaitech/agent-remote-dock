@@ -148,7 +148,7 @@ export async function runMenu(deps: MenuDeps = {}): Promise<number> {
   let curAgent: AgentKind = cfg.defaultAgent ?? "claude";
   const agentLabel = (a: AgentKind) => `${createAdapter(a).displayName} (${a})`;
   const printHeader = (link: string) => {
-    io.print(`Carrox Dock ${APP_VERSION}  设备：${name}  当前内核：${agentLabel(curAgent)}`);
+    io.print(`Agent Remote Dock ${APP_VERSION}  设备：${name}  当前内核：${agentLabel(curAgent)}`);
     io.print(`守护进程：${!remoteMode ? "未启动（纯本地模式）" : health ? `运行中（${health.pid ?? "?"}）` : "未运行"}  Hub：${hubText}`);
     if (isHubConfigured(cfg)) io.print(`访问链接：${link}（已保存到 state\\access-url.txt）`);
     cfg.workDirs.forEach((d, i) => io.print(`[${i + 1}] 打开会话：${d}`));

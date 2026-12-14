@@ -13,7 +13,7 @@ export const ROOT = resolve(SRC, "..");
 
 /** P18-S7：随包的新版 ConPTY（以及 -wt 包里的 Windows Terminal）的许可声明（MIT 要求随附版权与许可文本） */
 export const noticeText = (withTerminal: boolean) => [
-  "Carrox Dock 随包分发的第三方组件 / Third-party components",
+  "Agent Remote Dock 随包分发的第三方组件 / Third-party components",
   "",
   `conpty.dll, OpenConsole.exe - Microsoft.Windows.Console.ConPTY ${CONPTY_VERSION} (https://github.com/microsoft/terminal)`,
   ...(withTerminal ? [`terminal\\ - Windows Terminal Preview ${TERMINAL_VERSION} portable (https://github.com/microsoft/terminal); its own third-party notices: terminal\\NOTICE.html`] : []),

@@ -37,10 +37,10 @@ describe("Hub /updates/ 白名单鉴权更新中转（方案 B）", () => {
       fetchFn: (async () => { upstreamHits++; return Response.json({ ok: true }); }) as unknown as typeof fetch,
     });
 
-    const r1 = await fetch(`${h.url}/updates/carroxaitech/carrox-dock/latest.json`);
+    const r1 = await fetch(`${h.url}/updates/carroxaitech/agent-remote-dock/latest.json`);
     expect(r1.status).toBe(401);
 
-    const r2 = await fetch(`${h.url}/updates/carroxaitech/carrox-dock/latest.json`, {
+    const r2 = await fetch(`${h.url}/updates/carroxaitech/agent-remote-dock/latest.json`, {
       headers: { authorization: "Bearer wrong-token" },
     });
     expect(r2.status).toBe(401);
@@ -50,7 +50,7 @@ describe("Hub /updates/ 白名单鉴权更新中转（方案 B）", () => {
     });
     expect(r3.status).toBe(403);
 
-    const r4 = await fetch(`${h.url}/updates/carroxaitech/carrox-dock/download/v1.3.3/..bad..zip`, {
+    const r4 = await fetch(`${h.url}/updates/carroxaitech/agent-remote-dock/download/v1.3.3/..bad..zip`, {
       headers: { authorization: `Bearer ${TOKEN}` },
     });
     expect(r4.status).toBe(400);
@@ -70,7 +70,7 @@ describe("Hub /updates/ 白名单鉴权更新中转（方案 B）", () => {
             headers: { "content-type": "application/json" },
           });
         }
-        if (u.endsWith("/releases/download/v1.3.3/carrox-dock-core-v1.3.3-win-x64.zip")) {
+        if (u.endsWith("/releases/download/v1.3.3/agent-remote-dock-core-v1.3.3-win-x64.zip")) {
           return new Response(fakeZip, {
             status: 200,
             headers: { "content-type": "application/zip", "content-length": String(fakeZip.byteLength) },
@@ -80,7 +80,7 @@ describe("Hub /updates/ 白名单鉴权更新中转（方案 B）", () => {
       }) as typeof fetch,
     });
 
-    const m1 = await fetch(`${h.url}/updates/carroxaitech/carrox-dock/latest.json`, {
+    const m1 = await fetch(`${h.url}/updates/carroxaitech/agent-remote-dock/latest.json`, {
       headers: { authorization: `Bearer ${TOKEN}` },
     });
     expect(m1.status).toBe(200);
@@ -88,7 +88,7 @@ describe("Hub /updates/ 白名单鉴权更新中转（方案 B）", () => {
     expect((await m1.json() as { version: string }).version).toBe("1.3.3");
 
     // 60 秒内第二次命中内存缓存，不再请求 GitHub
-    const m2 = await fetch(`${h.url}/updates/carroxaitech/carrox-dock/latest.json`, {
+    const m2 = await fetch(`${h.url}/updates/carroxaitech/agent-remote-dock/latest.json`, {
       headers: { "x-device-token": TOKEN },
     });
     expect(m2.status).toBe(200);
@@ -96,7 +96,7 @@ describe("Hub /updates/ 白名单鉴权更新中转（方案 B）", () => {
     expect(called.length).toBe(1);
 
     // 流式下载二进制包
-    const z = await fetch(`${h.url}/updates/carroxaitech/carrox-dock/download/v1.3.3/carrox-dock-core-v1.3.3-win-x64.zip`, {
+    const z = await fetch(`${h.url}/updates/carroxaitech/agent-remote-dock/download/v1.3.3/agent-remote-dock-core-v1.3.3-win-x64.zip`, {
       headers: { authorization: `Bearer ${TOKEN}` },
     });
     expect(z.status).toBe(200);
@@ -112,14 +112,14 @@ describe("Hub /updates/ 白名单鉴权更新中转（方案 B）", () => {
     });
     const ok = await fetch(`${hCustom.url}/updates/myorg/my-product/latest.json`);
     expect(ok.status).toBe(200);
-    const denied = await fetch(`${hCustom.url}/updates/carroxaitech/carrox-dock/latest.json`);
+    const denied = await fetch(`${hCustom.url}/updates/carroxaitech/agent-remote-dock/latest.json`);
     expect(denied.status).toBe(403);
 
     const hOff = startTestHub({
       allowRepos: "none",
       fetchFn: (async () => new Response("no")) as unknown as typeof fetch,
     });
-    const offRes = await fetch(`${hOff.url}/updates/carroxaitech/carrox-dock/latest.json`, {
+    const offRes = await fetch(`${hOff.url}/updates/carroxaitech/agent-remote-dock/latest.json`, {
       headers: { authorization: `Bearer ${TOKEN}` },
     });
     expect(offRes.status).toBe(404);

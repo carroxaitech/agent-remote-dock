@@ -132,7 +132,7 @@ async function main(): Promise<void> {
     notes,
     ...(required ? { required: true } : {}),
     ...(minVersion ? { minVersion } : {}),
-    coreRepo: p.update?.coreRepo || "carroxaitech/carrox-dock",
+    coreRepo: p.update?.coreRepo || "carroxaitech/agent-remote-dock",
     assets: {
       config: { name: configName, url: dlUrl(configName), size: configZipBytes.byteLength, sha256: sha256(configZipBytes) },
       standard: { name: stdName, url: dlUrl(stdName), size: stdZipBytes.byteLength, sha256: sha256(stdZipBytes) },

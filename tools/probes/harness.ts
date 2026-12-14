@@ -209,7 +209,7 @@ export class ProbeSession {
       if (e.matcher) entry.matcher = e.matcher;
       hooksObj[e.name] = [entry];
     }
-    writeFileSync(join(this.pluginDir, ".claude-plugin", "plugin.json"), JSON.stringify({ name: "carrox-dock-bridge", version: "1.0.0", description: "Carrox Dock session bridge (temporary, this session only)" }, null, 2), "utf8");
+    writeFileSync(join(this.pluginDir, ".claude-plugin", "plugin.json"), JSON.stringify({ name: "carrox-dock-bridge", version: "1.0.0", description: "Agent Remote Dock session bridge (temporary, this session only)" }, null, 2), "utf8");
     writeFileSync(join(this.pluginDir, "hooks", "hooks.json"), JSON.stringify({ hooks: hooksObj }, null, 2), "utf8");
 
     const env: Record<string, string> = {};
