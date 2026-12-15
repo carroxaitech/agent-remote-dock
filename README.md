@@ -1,110 +1,126 @@
+<div align="center">
+
 # Agent Remote Dock
 
-多内核 AI Agent 远程扩展坞：将本机（Windows PC）或云端（Linux VPS）运行的 **Claude Code**、**Antigravity CLI (`agy`)** 与 **Muse Code (`muse`)** 会话安全延伸到**手机浏览器（PWA）**、**飞书**和**Telegram**。
+**Multi-kernel AI Agent remote dock** — securely extend local (**Windows PC**) or cloud (**Linux VPS**) sessions of **Claude Code**, **Antigravity CLI (`agy`)**, and **Muse Code (`muse`)** to **Mobile Web (PWA)**, **Feishu (Lark)**, and **Telegram**.
 
-- **多内核适配器架构（v3.0）**：底层通过 `AgentAdapter` 统一驱动 **Claude Code**、**Antigravity CLI (`agy`)** 与 **Muse Code (`muse`)**，同一台设备可混跑多个不同内核的会话；独立在终端运行 `agy` 时插件按环境变量完全静默，零干扰。（原 `carrox-dock`，v3.0 起正式更名，与 2.x 完全兼容）
-- **端到端加密（E2EE）**：手机浏览器与宿主设备全程 AES-256-GCM 加密，自托管 Hub 仅转发密文，密钥仅保留在配对链接片段中。
-- **双端并行与双向抢答**：电脑/SSH 终端与手机端同时可见可操作，权限确认、提问卡片（Claude Hook、agy 与 Muse 终端驱动）可在远端操作。Muse 等待日志确认，未确认时请检查终端。计划审批仅适用于支持该能力的内核。
-- **双向文件与主动发文件**：手机网页支持 50 MiB 分片收发、多文件 ZIP 打包、在线 Markdown/代码/图片预览；会话内置 `send_file` MCP 工具，按提问来源自动回发文件到飞书 / Telegram / 网页。
-- **飞书 / Telegram 原生体验**：本机长连接/长轮询直连，不经 Hub；工作期间自动静默降噪，切入飞书自动补齐近 3 轮对话，Telegram 静音落盘最终回复并自动注册原生命令菜单；任意 `/` 命令弹出的终端界面自动转为 2×4 按键卡片原地操控。
-- **Windows PC + Linux VPS 全平台**：Windows 支持 Windows Terminal / PowerShell 与便携产品外壳；Linux VPS 支持一行安装、自动降权全局 `cdock` 命令、`tmux` 后台持久化托管（SSH 随时 `tmux attach`）与 `systemd` 24/7 常驻。
+[![Release](https://img.shields.io/github/v/release/carroxaitech/agent-remote-dock?style=flat-square)](https://github.com/carroxaitech/agent-remote-dock/releases/latest)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](LICENSE)
+[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux-lightgrey?style=flat-square)](#quick-start)
 
-## 多端同步效果
+**English** | [简体中文](./README.zh-CN.md)
 
-同一个 Agent 会话，在电脑终端、手机浏览器、Telegram 与飞书四端实时同步，任意一端作答即刻生效：
+</div>
+
+---
+
+> **Renamed in v3.0**: Formerly `carrox-dock`, now officially **Agent Remote Dock** (`carroxaitech/agent-remote-dock`). 100% backward compatible with 2.x binaries, configs, plugins, and auto-updates.
+
+## Features
+
+- **Multi-Kernel Adapter Architecture (v3.0)**: Unified `AgentAdapter` layer driving **Claude Code**, **Antigravity CLI (`agy`)**, and **Muse Code (`muse`)** concurrently on the same host. When running `agy` standalone in your terminal, the plugin stays completely silent via session-scoped environment gating.
+- **End-to-End Encryption (E2EE)**: AES-256-GCM between mobile browsers and your host. The self-hosted Hub only relays ciphertext; the encryption key never leaves the pairing URL fragment.
+- **Dual-End Real-Time Sync**: Operate from desktop/SSH terminal and mobile simultaneously. Permission approvals and interactive question cards (Claude Hook, `agy` & `muse` terminal-driven) work seamlessly across ends. *(Muse confirms via session logs; plan approval applies to kernels that support it.)*
+- **Bidirectional File Transfer & Proactive `send_file`**: Mobile web supports 50 MiB chunked upload/download, multi-file ZIP export, and inline Markdown/code/image preview. Built-in `send_file` MCP tool automatically sends requested files back to the originating channel (Feishu / Telegram / Web).
+- **Native Feishu (Lark) & Telegram Experience**: Direct connection from your host (long-connection / long-polling, no Hub required). Automatic noise reduction while working on desktop/web, last-2-Q&A history sync when switching sessions via `/list`, `/close` to end sessions directly, native Telegram command menu, and automatic 2×4 keypad cards for any interactive `/` terminal TUI.
+- **Windows PC + Linux VPS**: Portable Windows packages (with optional bundled Windows Terminal Preview) and one-line Linux VPS installation with automatic non-root wrapper (`cdock`), `tmux` persistence (`tmux attach`), and `systemd` 24/7 daemon.
+
+## Multi-Client Sync Preview
+
+One Agent session synced in real time across Desktop CLI, Mobile PWA, Telegram, and Feishu — respond from any client and all others update instantly:
 
 <p align="center">
-  <strong>电脑终端（CLI）</strong><br /><br />
-  <img src="docs/screenshots/cli.png" alt="电脑终端（CLI）" width="640" />
+  <strong>Desktop Terminal (CLI)</strong><br /><br />
+  <img src="docs/screenshots/cli.png" alt="Desktop Terminal (CLI)" width="640" />
 </p>
 
 <table align="center">
   <tr>
-    <th align="center">手机浏览器（PWA）</th>
+    <th align="center">Mobile Browser (PWA)</th>
     <th align="center">Telegram</th>
-    <th align="center">飞书</th>
+    <th align="center">Feishu (Lark)</th>
   </tr>
   <tr>
-    <td align="center"><img src="docs/screenshots/mobile-web.jpg" alt="手机浏览器（PWA）" width="250" /></td>
+    <td align="center"><img src="docs/screenshots/mobile-web.jpg" alt="Mobile Browser (PWA)" width="250" /></td>
     <td align="center"><img src="docs/screenshots/telegram.jpg" alt="Telegram" width="250" /></td>
-    <td align="center"><img src="docs/screenshots/feishu.jpg" alt="飞书" width="250" /></td>
+    <td align="center"><img src="docs/screenshots/feishu.jpg" alt="Feishu (Lark)" width="250" /></td>
   </tr>
 </table>
 
-## 架构
+## Architecture
 
 ```text
-手机浏览器 (PWA) ── E2EE WebSocket ──► Hub (自托管节点) ──► cdock Daemon
-飞书 / Telegram   ──────── 本机直连（长连接 / 长轮询）─────► cdock Daemon
-                                                                 │
-                                                          AgentAdapter
-                                             ┌───────────────────┼───────────────────┐
-                                             ▼                   ▼                   ▼
-                                        Claude Code       Antigravity (agy)    Muse Code (muse)
+Mobile Browser (PWA) ── E2EE WebSocket ──► Hub (Self-Hosted) ──► cdock Daemon
+Feishu / Telegram    ────── Direct (WS / Long-Polling) ────────► cdock Daemon
+                                                                      │
+                                                               AgentAdapter
+                                                  ┌───────────────────┼───────────────────┐
+                                                  ▼                   ▼                   ▼
+                                             Claude Code       Antigravity (agy)    Muse Code (muse)
 ```
 
-仓库目录：
+Repository layout:
 
-- `packages/shared`：统一通信协议（`AgentKind` / `AgentCapabilities` / 块 / 决策 / 文件 / 终端）与端到端加解密
-- `packages/hub`：轻量自托管中转服务（Web 静态托管、WebSocket 转发与鉴权白名单更新中转）
-- `packages/agent`：跨平台守护进程、多 Agent 适配器（`adapters/claude`、`adapters/agy`、`adapters/muse`）、伪终端宿主、文件服务、聊天通道与双轨自更新
-- `packages/web`：手机端 PWA（React + Vite）
-- `deploy/`：systemd 与 Nginx 部署模板
-- `tools/`：打包、验包与产品发布工具
+- `packages/shared`: Unified protocol (`AgentKind` / `AgentCapabilities` / blocks / decisions / files / terminal) and E2EE crypto
+- `packages/hub`: Lightweight self-hosted relay (static PWA hosting, WebSocket relay, and authenticated allowlist update proxy)
+- `packages/agent`: Cross-platform daemon, multi-agent adapters (`adapters/claude`, `adapters/agy`, `adapters/muse`), PTY session host, file service, IM channels, and dual-track updater
+- `packages/web`: Mobile PWA (React + Vite)
+- `deploy/`: `systemd` and Nginx deployment templates
+- `tools/`: Packaging, verification, and product release scripts
 
-## 快速使用
+## Quick Start
 
-### Windows PC（x64）
+### Windows PC (x64)
 
-从 [Releases](https://github.com/carroxaitech/agent-remote-dock/releases/latest) 免登录下载：
+Download from [Releases](https://github.com/carroxaitech/agent-remote-dock/releases/latest) (no GitHub login required):
 
-- `agent-remote-dock-v*-win-x64.zip`：标准版
-- `agent-remote-dock-v*-win-x64-wt.zip`：自带 Windows Terminal Preview 便携版
+- `agent-remote-dock-v*-win-x64.zip`: Standard package
+- `agent-remote-dock-v*-win-x64-wt.zip`: Portable bundle with Windows Terminal Preview
 
-1. 解压后双击 `start.bat` 自动初始化 `config.json`（不覆盖已有配置）。
-2. 在菜单按 `h` 配置自托管 Hub 地址与设备令牌，按 `a` 添加工作目录，按 `q` 扫码配对手机浏览器，按 `m` 绑定飞书/Telegram，按 `u` 检查更新。
-3. 若本机装有多个可用内核，手机网页新建会话弹窗自动提供内核切换，或在命令行通过 `cdock open --cwd <目录> --agent muse` 指定启动。
+1. Extract and double-click `start.bat` to initialize `config.json` (existing configs are never overwritten).
+2. Use menu hotkeys: `h` to set Hub URL & device token, `a` to add workspaces, `q` to pair mobile browser via QR code, `m` to bind Feishu/Telegram, `u` to check for updates.
+3. If multiple kernels are installed, select the kernel when opening a session in Mobile Web, or specify via CLI: `cdock open --cwd <dir> --agent muse`.
 
-### Muse Code 注意事项
+### Muse Code Notes
 
-- 先安装 Muse Code 并用官方 CLI 登录。托管模式复用原生登录目录，不复制登录文件；会话结束时清理临时 Hook。Windows 托管会话按官方安装目录的版本标记调用原生二进制，也可显式设置 `musePath`。
-- 固定使用 `--yolo`，会信任工作区并关闭审批和沙箱，仅在受信任的目录和设备上使用。
-- 请先更新 Hub 的 Web 静态资源并刷新 PWA，再启用新客户端。飞书和 Telegram 可用 `/new muse`，回复会话消息发送 `/close` 只关闭对应会话。
-- 单选、多选及多题可用按钮提交；网页支持附注和异步单题自定义输入。屏幕不匹配或输入超时请切换到终端或发送 `/screen`。
+- Install Muse Code and sign in via the official CLI first. Managed sessions reuse your native login directory without copying credentials and clean up temporary hooks on exit. On Windows, the native binary is auto-detected from the official install directory (or override via `musePath`).
+- Managed Muse sessions always pass `--yolo` (trusts workspace and disables approvals/sandbox) — use only on trusted directories and devices.
+- Update your Hub Web static assets and refresh the PWA before enabling Muse. In Feishu/Telegram, use `/new muse` to start a Muse session, or reply to a session message with `/close` to end that specific session.
+- Single-select, multi-select, and multi-question prompts can be answered via interactive cards (Web also supports notes and async custom input). Fall back to terminal or `/screen` if needed.
 
-### Linux VPS（x64，无 PC 24/7 全天候运行）
+### Linux VPS (x64, 24/7 Headless / tmux)
 
-在已安装 Claude Code 或 Antigravity CLI 的 Linux VPS 上执行一行安装：
+Run the one-line installer on any Linux x64 VPS with Claude Code / Antigravity / Muse installed:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/carroxaitech/agent-remote-dock/main/install-linux.sh | bash
 ```
 
-> 安装脚本会自动注册全局命令 `/usr/local/bin/cdock`：
-> - 以 `root` 执行时自动创建/复用非 root 用户 `cdock`（可用 `CARROXDOCK_USER` 覆盖）并安装自动降权包装脚本，避免 Linux Claude Code 的 root 限制；
-> - 以普通用户执行时安装到 `~/.local/bin/cdock` 并自动配置全局软链或 `PATH`。
+> The installer registers a global `/usr/local/bin/cdock` command:
+> - When run as `root`, it creates/reuses a non-root user `cdock` (override with `CARROXDOCK_USER`) and installs a privilege-dropping wrapper to satisfy Linux Claude Code's non-root requirement.
+> - When run as a regular user, it installs to `~/.local/bin/cdock` and configures symlinks or `PATH`.
 
-## 命令行参考（支持非交互 / 自动化调用）
+## CLI Reference (Non-Interactive / Automation Ready)
 
-所有配置与运维功能均提供独立的非交互子命令，方便通过 SSH、脚本或 `ssh-mcp` 直接调用（严禁在标准输出回显任何令牌或密钥）：
+All configuration and ops actions are exposed as standalone subcommands suitable for SSH, scripts, or MCP automation (tokens/secrets are never echoed to stdout):
 
-| 场景 | 命令示例 | 说明 |
+| Category | Command Examples | Description |
 | --- | --- | --- |
-| 交互主菜单 | `cdock` 或 `cdock menu` | 交互终端无参运行自动进入主菜单 |
-| 常用工作目录 | `cdock workdir list [--json]`<br>`cdock workdir add /path/to/dir [--create]`<br>`cdock workdir remove <path\|序号>` | 增删查常用目录（`--create` 自动建目录） |
-| 远程 Hub 与默认内核 | `cdock hub status [--json]`<br>`cdock hub set --url wss://your-hub/agent --token <DEVICE_TOKEN> --name MyHost`<br>`cdock hub set --default-agent agy`<br>`cdock hub set --launcher tmux --allow-any-dir false`<br>`cdock hub set --mirror https://ghfast.top/`（清空用 `--clear-mirror`） | 配置 Hub、默认内核（`claude` / `agy` / `muse`）、会话载体与镜像，守护进程 3 秒内热加载 |
-| 飞书 / Telegram 通道 | `cdock channel status [--json]`<br>`cdock channel set-feishu --app-id cli_xxx --app-secret <SECRET>`<br>`cdock channel set-telegram --token <BOT_TOKEN> [--proxy http://127.0.0.1:7890]`<br>`cdock channel bind-code [--json]`<br>`cdock channel disable <feishu\|telegram>`<br>`cdock channel unbind <feishu\|telegram>` | 保存凭证后自动生成一次性绑定码（`/bind <码>`）；多台设备请各自使用独立机器人 |
-| 手机配对链接 | `cdock pair` / `cdock pair --qr` / `cdock pair --rotate` | 输出 E2EE 配对链接、终端显示二维码或轮换密钥 |
-| 会话管理 | `cdock open --cwd /path/to/dir [--agent claude\|agy\|muse] [--continue]`<br>`cdock sessions [--json]` | 按指定内核打开/继续会话；查询活动会话列表（Linux 附带 `tmux: cd-<短ID>`） |
-| 守护进程与自启 | `cdock daemon` / `daemon stop` / `daemon restart`<br>`cdock autostart on\|off\|status` | 管理后台守护进程与 Windows Startup / Linux systemd 开机自启 |
-| 自更新与诊断 | `cdock update [--check] [--core] [--product] [--all] [--mirror <url>]`<br>`cdock doctor` / `cdock selftest` | 检查或执行自更新；全面诊断各内核/Hub/通道状态；离线自检 |
+| Interactive Menu | `cdock` or `cdock menu` | Opens the interactive terminal menu |
+| Workspaces | `cdock workdir list [--json]`<br>`cdock workdir add /path/to/dir [--create]`<br>`cdock workdir remove <path\|index>` | Manage favorite working directories (`--create` creates missing dirs) |
+| Hub & Default Kernel | `cdock hub status [--json]`<br>`cdock hub set --url wss://your-hub/agent --token <DEVICE_TOKEN> --name MyHost`<br>`cdock hub set --default-agent agy`<br>`cdock hub set --launcher tmux --allow-any-dir false`<br>`cdock hub set --mirror https://ghfast.top/` (`--clear-mirror` to clear) | Configure Hub, default kernel (`claude` / `agy` / `muse`), launcher, and mirror; daemon hot-reloads within 3s |
+| Feishu / Telegram | `cdock channel status [--json]`<br>`cdock channel set-feishu --app-id cli_xxx --app-secret <SECRET>`<br>`cdock channel set-telegram --token <BOT_TOKEN> [--proxy http://127.0.0.1:7890]`<br>`cdock channel bind-code [--json]`<br>`cdock channel disable <feishu\|telegram>`<br>`cdock channel unbind <feishu\|telegram>` | Save credentials and generate a one-time bind code (`/bind <code>`); use separate bots for multiple hosts |
+| Mobile Pairing | `cdock pair` / `cdock pair --qr` / `cdock pair --rotate` | Print E2EE pairing link, render terminal QR code, or rotate keys |
+| Session Control | `cdock open --cwd /path/to/dir [--agent claude\|agy\|muse] [--continue]`<br>`cdock sessions [--json]` | Launch/resume a session with a specific kernel; list active sessions (shows `tmux: cd-<shortId>` on Linux) |
+| Daemon & Autostart | `cdock daemon` / `daemon stop` / `daemon restart`<br>`cdock autostart on\|off\|status` | Manage background daemon and Windows Startup / Linux `systemd` autostart |
+| Updates & Diagnostics | `cdock update [--check] [--core] [--product] [--all] [--mirror <url>]`<br>`cdock doctor` / `cdock selftest` | Check/apply self-updates; diagnose kernels/Hub/channels; offline self-test |
 
-## 自托管 Hub 与自定义产品
+## Self-Hosted Hub & Custom Products
 
-- 自托管 Hub 部署见 [docs/DEPLOY_HUB.md](docs/DEPLOY_HUB.md)
-- 基于核心封装独立产品（如 `yy-claude` 或独立 `agy` 启动器）见 [docs/PRODUCT_GUIDE.md](docs/PRODUCT_GUIDE.md)
+- Self-hosted Hub deployment guide: [docs/DEPLOY_HUB.md](docs/DEPLOY_HUB.md)
+- Building custom products on top of this core (e.g., `yy-claude` or standalone launchers): [docs/PRODUCT_GUIDE.md](docs/PRODUCT_GUIDE.md)
 
-## 本地开发与构建
+## Development & Build
 
 ```powershell
 bun install
